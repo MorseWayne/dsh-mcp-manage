@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "MCP Manager (Enhanced Connectors)",
+    "description": "Import MCP servers and skills from local Codex plugins, load tools on demand, and review updates before applying them. Disable the official Connectors bundle before enabling this plugin."
+  }
+}

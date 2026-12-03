@@ -1,0 +1,82 @@
+{
+  "name": "@morsewayne/dsh-mcp-manage",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Drop-in upgrade for DSH Web Connectors: unified mcp_search on-demand gateway (less prompt bloat, per-agent isolation, cache-stable reconnects), remote manual OAuth callback, and Codex plugin/skill import with 3-way diff updates.",
+  "icon": "./icon.svg",
+  "license": "MIT",
+  "author": "MorseWayne",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MorseWayne/dsh-mcp-manage.git"
+  },
+  "homepage": "https://github.com/MorseWayne/dsh-mcp-manage#readme",
+  "bugs": {
+    "url": "https://github.com/MorseWayne/dsh-mcp-manage/issues"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "deepseek-harness",
+    "mcp",
+    "connectors",
+    "codex"
+  ],
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": ">=0.2.3-alpha.3"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json",
+    "./connector-editor": "./src/connectors.js",
+    "./tool-hub": "./src/tool-gateway.js",
+    "./tool-bridge": "./src/tool-bridge.js"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "src",
+    "locale",
+    "icon.svg",
+    "cordis.patch.yml",
+    "LICENSE",
+    "README.md",
+    "docs/usage.md",
+    "docs/design.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-primitives",
+        "@deepseek-ai/dsh-client-connection"
+      ]
+    }
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.2.0",
+    "semver": "7.8.5",
+    "smol-toml": "^1.4.2",
+    "yaml": "2.9.1"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "prettier": "3.6.2"
+  }
+}

@@ -1,0 +1,22 @@
+- id: mcp-manager
+  name: '@deepseek-ai/dsh-mcp-manager'
+  isolate:
+    tools: mcp-desk-tools
+- insert:
+    - id: mcp-desk-tool-hub
+      name: '@morsewayne/dsh-mcp-manage/tool-hub'
+    - id: mcp-desk-tool-bridge
+      name: '@morsewayne/dsh-mcp-manage/tool-bridge'
+      isolate:
+        tools: mcp-desk-tools
+    - id: mcp-desk
+      name: '@morsewayne/dsh-mcp-manage'
+    - id: mcp-desk-editor
+      name: '@morsewayne/dsh-mcp-manage/connector-editor'
+      isolate:
+        configEditor: mcp-desk
+    - id: mcp-desk-connectors
+      name: '@deepseek-ai/dsh-client-ui-connectors'
+      inject: [configEditor]
+      isolate:
+        configEditor: mcp-desk
