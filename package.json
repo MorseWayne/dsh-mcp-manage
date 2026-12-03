@@ -1,6 +1,6 @@
 {
   "name": "@morsewayne/dsh-mcp-manage",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "Drop-in upgrade for DSH Web Connectors: unified mcp_search on-demand gateway (less prompt bloat, per-agent isolation, cache-stable reconnects), remote manual OAuth callback, and Codex plugin/skill import with 3-way diff updates.",
   "icon": "./icon.svg",

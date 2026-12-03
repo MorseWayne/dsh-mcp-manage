@@ -208,7 +208,7 @@ export function authorizations(ctx, callbackUrl, read = target) {
           params: {
             protocolVersion: "2025-03-26",
             capabilities: {},
-            clientInfo: { name: "dsh-mcp-manage", version: "1.0.0" },
+            clientInfo: { name: "dsh-mcp-manage", version: "1.0.1" },
           },
         }),
       });
