@@ -17,6 +17,13 @@ import {
 
 export const CALLBACK = "/dsh-mcp-manage/oauth/callback";
 const ttl = 10 * 60_000;
+const splitScopes = (value) =>
+  typeof value === "string" ? value.trim().split(/\s+/).filter(Boolean) : [];
+const scopeCovers = (registered, requested) => {
+  if (registered === undefined) return true;
+  const allowed = new Set(splitScopes(registered));
+  return splitScopes(requested).every((s) => allowed.has(s));
+};
 const digest = (name, url) =>
   createHash("sha256")
     .update(JSON.stringify([name, url]))
@@ -235,7 +242,15 @@ export function authorizations(ctx, callbackUrl, read = target) {
         "服务未公布 OAuth 授权与令牌端点，请改用服务要求的凭据。",
       );
       const callback = endpoint(callbackUrl()).href,
-        prev = (await ctx.credentials.readRecord(t.key))?.payload;
+        prev = (await ctx.credentials.readRecord(t.key))?.payload,
+        neededScope =
+          challenge.scope ||
+          discovery.resourceMetadata?.scopes_supported?.join(" "),
+        client =
+          prev?.callback === callback &&
+          scopeCovers(prev?.client?.scope, neededScope)
+            ? prev.client
+            : undefined;
       const f = {
         name,
         url: t.url,
@@ -244,8 +259,8 @@ export function authorizations(ctx, callbackUrl, read = target) {
         discovery,
         state: randomBytes(32).toString("base64url"),
         scope: challenge.scope,
-        client: prev?.callback === callback ? prev.client : undefined,
-        tokens: refresh && t.attached ? prev?.tokens : undefined,
+        client,
+        tokens: client && refresh && t.attached ? prev?.tokens : undefined,
       };
       const status = await auth(provider(f), {
         serverUrl: t.url,

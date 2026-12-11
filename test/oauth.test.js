@@ -301,3 +301,121 @@ test("OAuth persists a grant for a digit-first hash", (t) =>
   exerciseAuthorization(t, /^[0-9]/));
 test("OAuth persists a grant for a letter-first hash", (t) =>
   exerciseAuthorization(t, /^[a-f]/));
+
+test("OAuth re-registers DCR client when challenge scope expands beyond cached registration", async (t) => {
+  let base,
+    codeChallenge,
+    advertisedScope = "pages:read",
+    registrations = 0;
+  const http = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    const send = (o, status = 200, headers = {}) => {
+      res.writeHead(status, { "content-type": "application/json", ...headers });
+      res.end(JSON.stringify(o));
+    };
+    const path = new URL(req.url, base).pathname;
+    if (path === "/mcp") {
+      return send({}, 401, {
+        "www-authenticate": `Bearer resource_metadata="${base}/resource", scope="${advertisedScope}"`,
+      });
+    }
+    if (path === "/resource") {
+      return send({ resource: base + "/mcp", authorization_servers: [base] });
+    }
+    if (path.includes("well-known")) {
+      return send({
+        issuer: base,
+        authorization_endpoint: base + "/authorize",
+        token_endpoint: base + "/token",
+        registration_endpoint: base + "/register",
+        response_types_supported: ["code"],
+        code_challenge_methods_supported: ["S256"],
+      });
+    }
+    if (path === "/register") {
+      registrations++;
+      return send(
+        { client_id: `dcr-${registrations}`, ...JSON.parse(body) },
+        201,
+      );
+    }
+    if (path === "/token") {
+      const p = new URLSearchParams(body);
+      assert.equal(
+        createHash("sha256").update(p.get("code_verifier")).digest("base64url"),
+        codeChallenge,
+      );
+      return send({
+        access_token: `access-${registrations}`,
+        token_type: "Bearer",
+        refresh_token: `refresh-${registrations}`,
+        scope: advertisedScope,
+      });
+    }
+    return send({}, 404);
+  });
+  await new Promise((ok, fail) =>
+    http.once("error", fail).listen(0, "127.0.0.1", ok),
+  );
+  t.after(() => {
+    http.closeAllConnections();
+    return new Promise((ok) => http.close(ok));
+  });
+  base = `http://127.0.0.1:${http.address().port}`;
+  const entry = {
+      transport: "streamable-http",
+      url: base + "/mcp",
+      headers: {},
+    },
+    form = { ns: "mcp", value: { servers: { pages: entry } }, revision: 1 },
+    records = new Map(),
+    secrets = new Map();
+  const ctx = {
+    configEditor: {
+      entries: () => [
+        { options: { name: "@deepseek-ai/dsh-mcp-manager", id: "mcp" } },
+      ],
+    },
+    settings: {
+      describe: () => [form],
+      mutate: async (_ns, [op], rev) => {
+        assert.equal(rev, form.revision++);
+        entry.headers = op.value;
+      },
+    },
+    credentials: {
+      readRecord: (k) => records.get(k),
+      modifyRecord: (k, fn) => records.set(k, fn()),
+      set: (k, v) => secrets.set(k, v),
+    },
+    mcpManager: { restart: async () => {} },
+  };
+  const a = authorizations(ctx, () => base + "/callback");
+  t.after(() => a.dispose());
+
+  // Initial login registers dcr-1 with pages:read.
+  const first = new URL((await a.start("pages")).url);
+  assert.equal(registrations, 1);
+  assert.equal(first.searchParams.get("client_id"), "dcr-1");
+  assert.equal(first.searchParams.get("scope"), "pages:read");
+  codeChallenge = first.searchParams.get("code_challenge");
+  await a.finish(
+    new URLSearchParams({
+      state: first.searchParams.get("state"),
+      code: "code-1",
+    }),
+  );
+
+  // Re-authorizing with the same scope reuses dcr-1.
+  const reused = new URL((await a.start("pages")).url);
+  assert.equal(registrations, 1);
+  assert.equal(reused.searchParams.get("client_id"), "dcr-1");
+
+  // Once the server asks for broader scopes, drop dcr-1 and register dcr-2 (including on refresh).
+  advertisedScope = "pages:read pages:write projects:manage";
+  const expanded = new URL((await a.start("pages", true)).url);
+  assert.equal(registrations, 2);
+  assert.equal(expanded.searchParams.get("client_id"), "dcr-2");
+  assert.equal(expanded.searchParams.get("scope"), advertisedScope);
+});
