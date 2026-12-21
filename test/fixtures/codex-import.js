@@ -123,18 +123,14 @@ export async function exercisePluginImport(ctx, m, base) {
     await rm(dir, { recursive: true });
     for (const n of names) {
       const f = await list();
-      assert.equal(f.rows.find((r) => r.name === n).enabled, false);
-      await m.action({
-        action: "enable",
-        name: n,
-        enabled: true,
-        revision: f.revision,
-      });
+      const imported = f.rows.find((r) => r.name === n);
+      assert.equal(imported.source, "serverRow");
+      assert.equal(imported.enabled, true);
+      assert.equal(imported.nativeOAuth, true);
       await ctx.mcpManager.whenSettled(AbortSignal.timeout(5000));
       const login = await m.action({
         action: "login",
         name: n,
-        revision: (await list()).revision,
       });
       const url = new URL(login.url);
       if (n === docs)
@@ -149,7 +145,6 @@ export async function exercisePluginImport(ctx, m, base) {
         name: n,
         callbackUrl: cb.href,
         attemptId,
-        revision: waiting.revision,
       });
     }
   }

@@ -28,6 +28,13 @@ export function extractCredentialRefs(value) {
   return refs;
 }
 
+function ownedRefs(name, value) {
+  const prefix = officialCredentialRef(name, "");
+  return [...extractCredentialRefs(value)].filter((ref) =>
+    ref.startsWith(prefix),
+  );
+}
+
 function configuration(editor) {
   return editor.configuration
     ? editor.configuration()
@@ -150,7 +157,7 @@ export async function insertServerRow(
   await writeRow(
     ctx,
     secrets,
-    extractCredentialRefs(rowConfig),
+    ownedRefs(name, rowConfig),
     foreignRefs(rows, name),
     async () => {
       await editor.insert({ id, name: serverRow, config: rowConfig });
@@ -197,7 +204,7 @@ export async function insertServerRow(
 
 export async function updateServerRow(ctx, row, nextConfig, secrets = []) {
   const rowConfig = sanitizeRowConfig(row.name, nextConfig);
-  const newRefs = extractCredentialRefs(rowConfig);
+  const newRefs = new Set(ownedRefs(row.name, rowConfig));
   for (const ref of extractCredentialRefs(row.config)) newRefs.delete(ref);
   await writeRow(
     ctx,

@@ -186,9 +186,10 @@ test("insert normalizes a copy and disables the inserted plugin by host identity
 
 test("insert rejects invalid inputs, duplicate IDs and foreign references before writing", async () => {
   const { ctx, entries, vault } = fixture();
+  const ownRef = officialCredentialRef("two", "HEADER_X");
   await insertServerRow(ctx, {
     name: "one",
-    config: { headers: { X: credential("SHARED") } },
+    config: { headers: { X: credential("SHARED"), Y: credential(ownRef) } },
   });
   entries.push({ options: { id: rowIdFor("taken"), name: "other-plugin" } });
   for (const patch of [
@@ -196,7 +197,7 @@ test("insert rejects invalid inputs, duplicate IDs and foreign references before
     { name: "!" },
     { config: [] },
     { disabled: "yes" },
-    { config: { env: { X: credential("SHARED") } } },
+    { config: { env: { X: credential(ownRef) } } },
     { secrets: [["SHARED", "new"]] },
     {
       secrets: [
@@ -212,6 +213,12 @@ test("insert rejects invalid inputs, duplicate IDs and foreign references before
   }
   assert.equal(entries.length, 2);
   assert.equal(vault.size, 0);
+  // Shared external environment/credential references (read-only, non-owned prefix) are allowed.
+  await insertServerRow(ctx, {
+    name: "two",
+    config: { headers: { X: credential("SHARED") } },
+  });
+  assert.equal(entries.length, 3);
 });
 
 test("insert rolls back successful credential writes on storage and editor failures", async () => {
@@ -303,11 +310,18 @@ test("update compares raw config at edit time and rolls back credentials after a
   });
   await insertServerRow(ctx, {
     name: "two",
-    config: { env: { B: credential("B") } },
+    config: {
+      env: {
+        B: credential("B"),
+        C: credential(officialCredentialRef("one", "ENV_X")),
+      },
+    },
   });
   const row = findServerRow(ctx, "one");
   await assert.rejects(
-    updateServerRow(ctx, row, { env: { X: credential("B") } }),
+    updateServerRow(ctx, row, {
+      env: { X: credential(officialCredentialRef("one", "ENV_X")) },
+    }),
     /其他独立配置行/,
   );
   await assert.rejects(

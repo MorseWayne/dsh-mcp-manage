@@ -292,6 +292,10 @@ const http = createServer(async (req, res) => {
     const body = JSON.parse(text);
     if (req.url === "/v1/chat/completions") return replyToModel(body, res);
     const region = req.url.slice(1);
+    if (region === "offline") {
+      res.writeHead(503);
+      return res.end();
+    }
     assert.ok(
       [
         ...regions,
@@ -523,16 +527,14 @@ try {
     const native = list.servers.find((r) => r.name === draft.name);
     assert.equal(native.raw.toolLoading, "on-demand");
     await connectors.setServerEnabled(native.id, false, list.revision);
-    await assert.rejects(
-      m.action({
-        action: "add",
-        name: draft.name,
-        transport: draft.transport,
-        config: { url: draft.url },
-        revision: (await m.action({ action: "list" })).revision,
-      }),
-      /同名/,
+    const disabledView = (await m.action({ action: "list" })).rows.find(
+      (r) => r.name === draft.name,
     );
+    assert.equal(disabledView.source, "serverRow");
+    assert.equal(disabledView.enabled, false);
+    assert.equal(disabledView.transport, "streamable-http");
+    assert.equal(disabledView.address, new URL(draft.url).origin);
+    await assert.rejects(m.action({ action: "add", name: draft.name }));
     list = await connectorList();
     await connectors.saveServer(
       {
@@ -586,6 +588,14 @@ try {
       (await m.action({ action: "probe", name: draft.name })).tools.length,
       33,
     );
+    const authedRow = (await m.action({ action: "list" })).rows.find(
+      (r) => r.name === draft.name,
+    );
+    assert.equal(authedRow.nativeOAuth, true);
+    assert.equal(authedRow.canSignOut, true);
+    assert.deepEqual(await m.action({ action: "signOut", name: draft.name }), {
+      signedOut: true,
+    });
     list = await connectorList();
     await connectors.removeServer(native.id, list.revision);
     assert.ok(!(await connectorList()).servers.some((r) => r.id === native.id));
@@ -651,6 +661,21 @@ try {
     if (failure) throw failure;
     assert.equal(codeSteps, 4);
     assert.deepEqual(calls.slice(oldCalls), [[codeServer, "query_code"]]);
+    const migPreview = await m.action({ action: "previewMigration" });
+    assert.equal(migPreview.canMigrate, true);
+    assert.ok(migPreview.items.some((item) => item.name === alpha));
+    const migRes = await m.action({
+      action: "applyMigration",
+      revision: migPreview.revision,
+    });
+    assert.deepEqual(migRes.failed, []);
+    assert.ok(migRes.migrated.includes(alpha));
+    assert.equal((await m.action({ action: "list" })).legacyCount, 0);
+    const afterMig = (await connectorList()).servers;
+    assert.ok(afterMig.some((r) => r.name === alpha));
+    const migratedOffline = afterMig.find((r) => r.name === "offline");
+    assert.equal(migratedOffline.state, "off");
+    assert.equal(migratedOffline.raw.toolLoading, "eager");
     console.log("wire " + JSON.stringify(seen));
   } finally {
     m.dispose();
