@@ -1,66 +1,66 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { management } from "../index.js";
-import { bindStatic, staticEntry } from "../src/static.js";
-test("older static profile entry is visible, updates in place and preserves native namespace", async () => {
-  const raw = {
-      serverName: "legacy",
-      transport: "streamable-http",
-      url: "https://example.test/mcp",
-      headers: { "X-Region": "east" },
-      startupTimeoutMs: 4000,
-    },
-    row = {
-      options: {
-        id: "legacy-row",
-        name: "@deepseek-ai/dsh-mcp-client",
-        config: raw,
+
+test("static diagnostics probe 512 names in row scope and restart the current fiber", async (t) => {
+  const config = { serverName: "old", transport: "stdio", command: "echo" };
+  let disposed = false,
+    restarted = false;
+  const scope = {
+    plugin: () => ({
+      ctx: { effect() {} },
+      dispose() {
+        disposed = true;
       },
-      fiber: { effectiveConfig: raw },
-    };
-  const ctx = {
-    configEditor: {
-      entries: () => [
-        row,
-        { options: { name: "@deepseek-ai/dsh-mcp-manager", id: "manager" } },
-      ],
-      edit: async (entry, change) => {
-        assert.equal(entry, row);
-        row.options.config = change(row.options.config);
-        row.fiber.effectiveConfig = row.options.config;
+    }),
+    get: () => ({
+      probe(raw, options) {
+        assert.equal(raw, config);
+        assert.equal(options.maxToolNames, 512);
+        return Promise.resolve({
+          ok: true,
+          closeConfirmed: true,
+          toolNames: ["tool"],
+          truncated: false,
+        });
       },
-    },
-    settings: {
-      describe: () => [{ ns: "manager", revision: 0, value: { servers: {} } }],
-    },
-    mcpManager: { list: () => [] },
-    credentials: { set: async () => {} },
+    }),
   };
-  const m = management(ctx, () => "http://localhost/cb");
-  try {
-    const [r] = (await m.action({ action: "list" })).rows;
-    assert.equal(r.static, true);
-    assert.equal(r.state, "unknown");
-    const old = staticEntry(ctx, "legacy");
-    await m.action({
-      action: "credential",
-      revision: 0,
-      rowRevision: r.rowRevision,
-      name: "legacy",
-      header: "Authorization",
-      value: "private",
-      bearer: true,
-    });
-    assert.equal(row.options.config.serverName, "legacy");
-    assert.equal(row.options.config.expandTemplates, true);
-    assert.equal(row.options.config.headers["X-Region"], "east");
-    assert.equal(row.options.config.startupTimeoutMs, 4000);
-    assert.match(
-      row.options.config.headers.Authorization,
-      /^Bearer \$\{credential:/,
-    );
-    await assert.rejects(bindStatic(ctx, old, {}), /已变化/);
-  } finally {
-    m.dispose();
-  }
+  const row = {
+    id: "profile:old",
+    options: { id: "old", name: "@deepseek-ai/dsh-mcp-client", config },
+    moduleNamespace: {},
+    fiber: {
+      ctx: { isolate: () => scope },
+      restart() {
+        restarted = true;
+      },
+    },
+  };
+  const entries = [row];
+  const service = management({
+    configEditor: { entries: () => entries },
+    mcpManager: { list: () => [] },
+  });
+  t.after(() => service.dispose());
+  const {
+    rows: [s],
+  } = await service.action({ action: "list" });
+  assert.equal(s.source, "static");
+  assert.equal(s.toggleable, true);
+  const action = (action) =>
+    service.action({ action, name: "old", rowRevision: s.rowRevision });
+  assert.deepEqual(await action("probe"), {
+    tools: ["tool"],
+    truncated: false,
+  });
+  assert.equal(disposed, true);
+  await action("restart");
+  assert.equal(restarted, true);
+  entries.push({ ...row, id: "other" });
+  assert.equal(
+    (await service.action({ action: "list" })).rows[0].toggleable,
+    false,
+  );
+  await assert.rejects(action("restart"), /重名/);
 });

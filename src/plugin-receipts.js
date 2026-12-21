@@ -42,10 +42,21 @@ export function serverBaseline(converted) {
     installed = {},
     bindings = {};
   const literals = new Map(
-    converted.secrets.map(([ref, v]) => ["${credential:" + ref + "}", v]),
+    converted.secrets.flatMap(([ref, value]) => {
+      const binding = "${credential:" + ref + "}";
+      return [
+        [binding, value],
+        ["Bearer " + binding, "Bearer " + value],
+      ];
+    }),
   );
   for (const [field, value] of Object.entries(converted.entry)) {
-    if (field === "enabled" || field === "toolLoading") continue;
+    if (
+      field === "serverName" ||
+      field === "enabled" ||
+      field === "toolLoading"
+    )
+      continue;
     installed[field] = fingerprint(value);
     const normalized =
       field === "headers" || field === "env"

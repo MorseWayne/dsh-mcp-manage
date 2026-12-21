@@ -4,16 +4,24 @@ import { check } from "./common.js";
 // The native manager owns the attempt and token exchange. Relay only a code
 // for the pending row to this host's exact registered callback.
 export async function finishNativeLogin(ctx, name, key, attempt, raw, signal) {
-  const path =
-    "/mcp/oauth/callback/" + createHash("sha256").update(key).digest("hex");
-  const callback = new URL(path, ctx.webServer.getOrigin());
   const authorization = new URL(attempt.authorizationUrl);
+  const redirect = authorization.searchParams.get("redirect_uri");
+  // Connectors can expose only the host attempt, without the credential key.
+  const path =
+    key == null
+      ? new URL(redirect, ctx.webServer.getOrigin()).pathname
+      : "/mcp/oauth/callback/" + createHash("sha256").update(key).digest("hex");
+  check(
+    /^\/mcp\/oauth\/callback\/[a-f0-9]{64}$/.test(path),
+    "回调地址不属于此服务的当前授权。",
+  );
+  const callback = new URL(path, ctx.webServer.getOrigin());
   check(
     typeof raw === "string" &&
       raw.length <= 16384 &&
       !/[\s#\\]/u.test(raw) &&
       raw.startsWith(callback.href + "?") &&
-      authorization.searchParams.get("redirect_uri") === callback.href,
+      redirect === callback.href,
     "回调地址不属于此服务的当前授权。",
   );
   const params = new URLSearchParams(raw.slice(callback.href.length + 1));

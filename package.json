@@ -28,7 +28,7 @@
   ],
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
-    "dsh": ">=0.2.3-alpha.3"
+    "dsh": ">=0.3.0-rc.4"
   },
   "exports": {
     ".": "./index.js",
@@ -68,7 +68,6 @@
     }
   },
   "dependencies": {
-    "@modelcontextprotocol/client": "2.2.0",
     "semver": "7.8.5",
     "smol-toml": "^1.4.2",
     "yaml": "2.9.1"

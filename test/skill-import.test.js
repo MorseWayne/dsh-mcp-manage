@@ -50,13 +50,17 @@ async function setup(t) {
       },
     },
   };
+  const entries = [
+    preset,
+    { options: { name: "@deepseek-ai/dsh-mcp-manager", id: "mcp" } },
+  ];
   const ctx = {
     profileContext: { dir: dest },
     configEditor: {
-      entries: () => [
-        preset,
-        { options: { name: "@deepseek-ai/dsh-mcp-manager", id: "mcp" } },
-      ],
+      entries: () => entries,
+      configuration: () => entries.map((entry) => ({ entry, inserted: true })),
+      insert: (options) => entries.push({ options }),
+      remove: (entry) => entries.splice(entries.indexOf(entry), 1),
       edit: async (row, change) => {
         row.options.config = change(row.options.config);
       },
@@ -120,12 +124,12 @@ test("a changed resource or symlink cannot be installed; failure writing MCP rol
     JSON.stringify({ demo: { url: "https://example.test/mcp" } }),
   );
   const q = await preview();
-  ctx.settings.mutate = () => {
-    throw Error("settings conflict");
+  ctx.configEditor.insert = () => {
+    throw Error("insert conflict");
   };
   await assert.rejects(
     service.commit(q.id, ["demo"], ["demo-skill"]),
-    /settings conflict/,
+    /insert conflict/,
   );
   assert.deepEqual(await readdir(installed), []);
 });

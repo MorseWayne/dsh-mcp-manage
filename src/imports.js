@@ -1,9 +1,9 @@
-import { constants } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
+import { constants } from "node:fs";
 import { open, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { homedir } from "node:os";
-import { randomUUID, createHash } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { parse } from "smol-toml";
 import {
   assertUnowned,
@@ -18,12 +18,22 @@ import {
   endpoint,
   own,
   plain,
-  put,
+  optionalSnapshot,
   safeKey,
   serverName,
-  snapshot,
   UserError,
 } from "./common.js";
+
+import {
+  findServerRow,
+  insertServerRow,
+  listServerRows,
+  oauthCredentialKey,
+  occupiedNames,
+  officialCredentialRef,
+  rowsRevision,
+  updateServerRow,
+} from "./server-rows.js";
 
 const max = 1024 * 1024;
 function inside(root, file) {
@@ -214,7 +224,7 @@ export function convert(name, raw, root) {
   check(plain(raw), "服务声明不是表。");
   const stdio = own(raw, "command"),
     transport = stdio ? "stdio" : "streamable-http",
-    entry = { transport, enabled: false, toolLoading: "on-demand" },
+    entry = { serverName: name, transport, toolLoading: "on-demand" },
     secrets = [],
     refs = [];
   const allowed = new Set([
@@ -230,8 +240,9 @@ export function convert(name, raw, root) {
           "env_http_headers",
           "bearer_token_env_var",
           "auth",
+          "scopes",
         ]),
-    ...(root ? ["type", ...(!stdio ? ["headers", "scopes"] : [])] : []),
+    ...(root ? ["type", ...(!stdio ? ["headers"] : [])] : []),
   ]);
   const unknown = Object.keys(raw).filter((k) => !allowed.has(k));
   check(!unknown.length, `不能等价迁移：${unknown.join(", ")}。未导入此服务。`);
@@ -261,6 +272,7 @@ export function convert(name, raw, root) {
   duration("startup_timeout_sec", "startupTimeoutMs", 1000);
   duration("tool_timeout_sec", "toolCallTimeoutMs", 1000);
   const values = {};
+  const externalRefs = new Set();
   const add = (k, v, isRef = false, prefix = "") => {
     check(
       safeKey(k) &&
@@ -278,6 +290,7 @@ export function convert(name, raw, root) {
     );
     if (isRef) {
       values[k] = prefix + envRef(v);
+      externalRefs.add(v);
       refs.push(`${k} ← ${v}`);
       return;
     }
@@ -288,13 +301,17 @@ export function convert(name, raw, root) {
         (stdio || !/[\r\n]/.test(v)),
       `无效的 ${k} 值。`,
     );
-    if (!v) {
-      values[k] = "";
-      return;
-    }
-    const ref = "DSH_MCP_IMPORT_" + randomUUID().replaceAll("-", "");
-    secrets.push([ref, v]);
-    values[k] = credential(ref);
+    const bearer =
+      !stdio &&
+      k.toLowerCase() === "authorization" &&
+      /^Bearer\s+(.+)$/i.exec(v);
+    const ref = officialCredentialRef(
+      name,
+      bearer ? "TOKEN" : (stdio ? "ENV_" : "HEADER_") + k,
+    );
+    check(!secrets.some(([other]) => other === ref), "凭据引用重复。");
+    secrets.push([ref, bearer ? bearer[1] : v]);
+    values[k] = (bearer ? "Bearer " : "") + credential(ref);
   };
   const map = (field, asRef) => {
     if (!own(raw, field)) return;
@@ -343,7 +360,7 @@ export function convert(name, raw, root) {
     map("env_http_headers", true);
     if (own(raw, "bearer_token_env_var"))
       add("Authorization", raw.bearer_token_env_var, true, "Bearer ");
-    if (root && (raw.auth === "oauth" || own(raw, "scopes"))) {
+    if (raw.auth === "oauth" || own(raw, "scopes")) {
       const scopes = raw.scopes;
       check(
         scopes === undefined ||
@@ -360,16 +377,20 @@ export function convert(name, raw, root) {
         "OAuth 与 Authorization 请求头不能同时配置。",
       );
       entry.oauth = {
-        credentialKey:
-          "mcp-client/codex-" + createHash("sha256").update(name).digest("hex"),
+        credentialKey: oauthCredentialKey(name),
         ...(scopes ? { scope: scopes.join(" ") } : {}),
       };
     }
     entry.headers = values;
   }
+  check(
+    secrets.every(([ref]) => !externalRefs.has(ref)),
+    "凭据引用重复。",
+  );
   return {
     entry,
     secrets,
+    disabled: raw.enabled === false,
     summary: {
       name,
       transport,
@@ -384,151 +405,77 @@ export function convert(name, raw, root) {
     },
   };
 }
-import { serverRow } from "./connectors.js";
-import { statics } from "./static.js";
-export function occupied(ctx, f) {
-  return new Set([
-    ...Object.keys(f.servers),
-    ...ctx.mcpManager.list().map((r) => r.name),
-    ...statics(ctx).map((r) => r.name),
-    ...ctx.configEditor
-      .entries()
-      .filter((r) => r.options.name === serverRow)
-      .map((r) => r.options.config?.serverName),
-  ]);
-}
+const activeRowWrites = new WeakSet();
 
-function saveNew(ctx, f, chosen) {
-  return writeChanges(
-    ctx,
-    f,
-    chosen.flatMap((r) => r.secrets),
-    chosen.map((r) => put(["servers", r.summary.name], r.entry)),
-  );
-}
-export async function writeChanges(ctx, f, secrets, ops) {
-  const stored = [];
+// An insert can succeed before setPluginEnabled fails. Journal the host
+// insert itself so rollback never has to guess which caller created a row.
+export async function applyServerRows(ctx, changes) {
+  if (!changes.length) return;
+  check(!activeRowWrites.has(ctx), "其他导入或更新正在保存，请重新预览。");
+  activeRowWrites.add(ctx);
+  const undo = [];
   try {
-    for (const [ref, val] of secrets) {
-      await ctx.credentials.set(ref, val);
-      stored.push(ref);
-    }
-    await ctx.settings.mutate(f.ns, ops, f.revision);
-  } catch (e) {
-    await Promise.allSettled(stored.map((k) => ctx.credentials.unset(k)));
-    throw e;
-  }
-}
+    for (const { name, row, config, secrets, disabled } of changes) {
+      if (!row)
+        check(
+          !occupiedNames(ctx, optionalSnapshot(ctx)).has(name),
+          "同名服务已存在，不覆盖。",
+        );
+      const previous = [];
+      for (const [ref] of secrets)
+        previous.push([ref, (await ctx.credentials.resolve?.(ref))?.value]);
 
-export async function addServer(
-  ctx,
-  { name, transport, config, revision, enabled = true },
-) {
-  check(serverName(name), "服务名须为 1–32 位字母、数字、下划线或连字符。");
-  check(
-    transport === "stdio" || transport === "streamable-http",
-    "无效的传输类型。",
-  );
-  check(typeof enabled === "boolean" && plain(config), "服务配置无效。");
-  const stdio = transport === "stdio",
-    fields = stdio
-      ? ["command", "args", "cwd", "env"]
-      : ["url", "http_headers"];
-  check(
-    own(config, stdio ? "command" : "url") &&
-      Object.keys(config).every((k) => fields.includes(k)),
-    "配置字段与传输类型不符。",
-  );
-  const f = snapshot(ctx);
-  check(f.revision === revision, "配置已变化，请刷新后重试。");
-  check(!occupied(ctx, f).has(name), "同名服务已存在，不覆盖。");
-  const r = convert(name, config);
-  r.entry.enabled = enabled;
-  await saveNew(ctx, f, [r]);
-  return { name, enabled };
-}
-
-// Never expose a header/env value (including credential references) to the editor.
-export function editView(name, e, revision) {
-  const stdio = e.transport === "stdio";
-  if (!stdio)
-    check(
-      e.transport === "streamable-http" &&
-        !endpoint(e.url).search &&
-        !e.url.includes("${"),
-      "不支持编辑含查询参数或模板的端点。",
-    );
-  return {
-    name,
-    revision,
-    transport: e.transport,
-    enabled: e.enabled !== false,
-    ...(stdio
-      ? { command: e.command, args: e.args ?? [], cwd: e.cwd ?? "" }
-      : { url: e.url }),
-    keys: Object.keys((stdio ? e.env : e.headers) ?? {}),
-  };
-}
-
-export async function updateServer(ctx, f, e, b) {
-  const { name, transport, config } = b;
-  check(
-    transport === e.transport && plain(config) && !own(b, "enabled"),
-    "编辑不能更改传输类型或启停状态。",
-  );
-  const stdio = transport === "stdio",
-    mapKey = stdio ? "env" : "http_headers",
-    field = stdio ? "env" : "headers",
-    allowed = stdio
-      ? ["command", "args", "cwd", "env"]
-      : ["url", "http_headers"];
-  check(
-    Object.keys(config).every((k) => allowed.includes(k)) &&
-      allowed.filter((k) => k !== "cwd").every((k) => own(config, k)) &&
-      plain(config[mapKey]),
-    "请提交完整的服务配置。",
-  );
-  const view = editView(name, e, f.revision),
-    before = e[field] ?? {},
-    keep = [],
-    values = [];
-  // null means keep this exact key on this exact service; omission removes it.
-  for (const [key, v] of Object.entries(config[mapKey])) {
-    if (v === null) {
-      check(own(before, key), "不能保留不存在的凭据。");
-      keep.push(key);
-    }
-    values.push([key, v === null ? "" : v]);
-  }
-  const r = convert(name, { ...config, [mapKey]: Object.fromEntries(values) });
-  const changedUrl = !stdio && endpoint(view.url).href !== r.entry.url;
-  check(
-    !changedUrl || !keep.length,
-    "端点已更改，旧请求头不能转发；请重新填写或移除。",
-  );
-  for (const k of keep) r.entry[field][k] = before[k];
-  const next = stdio
-    ? {
-        command: r.entry.command,
-        args: r.entry.args,
-        cwd: r.entry.cwd ?? "",
-        env: r.entry.env,
+      const remember = () => {
+        undo.push(async () => {
+          const current = findServerRow(ctx, name);
+          if (!current?.inserted || !isDeepStrictEqual(current.config, config))
+            return;
+          if (row) await updateServerRow(ctx, current, row.config);
+          else await ctx.configEditor.remove(current.entry);
+          await Promise.allSettled(
+            previous.map(async ([ref, value]) =>
+              value == null
+                ? ctx.credentials.unset(ref)
+                : ctx.credentials.set(ref, value),
+            ),
+          );
+        });
+      };
+      if (row) {
+        await updateServerRow(ctx, row, config, secrets);
+        remember();
+      } else {
+        const editor = ctx.configEditor;
+        await insertServerRow(
+          {
+            credentials: ctx.credentials,
+            pluginManager: ctx.pluginManager,
+            configEditor: {
+              entries: () => editor.entries(),
+              configuration:
+                editor.configuration && (() => editor.configuration()),
+              async insert(options) {
+                await editor.insert(options);
+                remember();
+              },
+            },
+          },
+          { name, config, secrets, disabled },
+        );
       }
-    : { url: changedUrl ? r.entry.url : e.url, headers: r.entry.headers };
-  const defaults = { args: [], env: {}, headers: {}, cwd: "" };
-  const ops = Object.entries(next)
-    .filter(
-      ([k, v]) =>
-        !isDeepStrictEqual(
-          k === field ? { ...before } : (e[k] ?? defaults[k]),
-          v,
-        ),
-    )
-    .map(([k, v]) => put(["servers", name, k], v));
-  // One revision-checked settings transaction. Native reconciliation remounts
-  // only changed, enabled entries; don't issue an extra restart or touch enabled.
-  if (ops.length) await writeChanges(ctx, f, r.secrets, ops);
-  return { name, changed: !!ops.length, enabled: view.enabled };
+    }
+  } catch (error) {
+    for (const restore of undo.reverse()) {
+      try {
+        await restore();
+      } catch {
+        // Keep rolling back independent rows and report the original failure.
+      }
+    }
+    throw error;
+  } finally {
+    activeRowWrites.delete(ctx);
+  }
 }
 
 export function importer(ctx) {
@@ -543,8 +490,9 @@ export function importer(ctx) {
       check(plain(source.servers), "没有找到 MCP 声明。");
       const pairs = Object.entries(source.servers);
       check(pairs.length <= 256, "一次最多导入 256 项。");
-      const f = snapshot(ctx),
-        used = occupied(ctx, f),
+      const legacy = optionalSnapshot(ctx),
+        revision = rowsRevision(listServerRows(ctx)),
+        used = occupiedNames(ctx, legacy),
         eligible = new Map();
       const rows = pairs.map(([name, raw]) => {
         if (used.has(name))
@@ -573,7 +521,8 @@ export function importer(ctx) {
         origin,
         eligible,
         skills: skills.eligible,
-        revision: f.revision,
+        rowsRevision: revision,
+        legacyRevision: legacy?.revision ?? null,
         timer,
       });
       return { id, source: source.source, rows, skills: skills.rows };
@@ -591,9 +540,13 @@ export function importer(ctx) {
           new Set(names).size === names.length,
         "请选择要导入的条目。",
       );
-      const f = snapshot(ctx);
-      check(f.revision === plan.revision, "配置已变化，请重新预览。");
-      const live = occupied(ctx, f);
+      const legacy = optionalSnapshot(ctx);
+      check(
+        (legacy?.revision ?? null) === plan.legacyRevision &&
+          rowsRevision(listServerRows(ctx)) === plan.rowsRevision,
+        "配置已变化，请重新预览。",
+      );
+      const live = occupiedNames(ctx, legacy);
       const chosen = names.map((n) => {
         check(
           !live.has(n) && plan.eligible.has(n),
@@ -608,7 +561,15 @@ export function importer(ctx) {
       drop(id);
       const install = () =>
         installSkills(ctx, skills, async () => {
-          if (chosen.length) await saveNew(ctx, f, chosen);
+          await applyServerRows(
+            ctx,
+            chosen.map(({ entry, secrets, disabled }) => ({
+              name: entry.serverName,
+              config: entry,
+              secrets,
+              disabled,
+            })),
+          );
         });
       if (plan.origin) {
         await changeReceipts(ctx, async (receipts, save) => {

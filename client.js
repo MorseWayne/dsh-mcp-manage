@@ -48,53 +48,27 @@ window.__ModuleLoader__.load({
       change_unchanged: "来源内容已同步",
 
       nav: "MCP 管理",
-      managed: "受管服务",
+      diagnostics: "运行诊断 / 远程授权",
+      diagnosticsTip:
+        "查看 MCP 运行状态、探测工具列表，或在远程浏览器中粘贴 OAuth 回调完成登录",
       needsAuth: "等待授权",
       closePanel: "关闭面板",
       conflict:
         "本插件与官方「连接器」不能同时启用。启用本插件前，请在实验性插件中关闭官方「连接器」。",
-      edit: "编辑",
-      editMcp: "编辑 MCP 服务",
-      saveRestart: "保存并重启",
-      saveDisabled: "保存（保持停用）",
-      keepValue: "留空保留原值",
-      editSecrets:
-        "已有请求头和环境变量不回显。留空保留，输入新值替换，移除行会解除绑定。",
-      endpointWarning:
-        "更换端点不会沿用旧请求头：仅保存重新填写的值；OAuth 需重新授权。",
-      unchanged: "配置未变化，无需重启。",
-      staleEdit: "配置已变化。请取消并重新打开编辑器，以免覆盖其他修改。",
       unknown: "状态未知",
-      static: "静态配置",
+      source_serverRow: "独立配置行",
+      source_connector: "内置连接器",
+      source_legacyDict: "旧版配置",
+      source_static: "静态配置",
       intro:
-        "DSH 通过这些 MCP 服务为 Agent 提供工具。这里列出手动添加、从 Codex 导入或由插件注册的服务，可逐个查看连接状态、处理授权。更新整个插件请前往「Codex 插件」。",
+        "查看 MCP 运行状态、工具探测与 OAuth 诊断，并支持远程粘贴回调完成登录。新增、编辑或删除自定义 MCP 服务，请直接在官方「连接器」页面操作；更新 Codex 插件请前往「Codex 插件」。",
       reload: "刷新",
       import: "从 Codex 导入",
+      importTip:
+        "从本机 Codex 配置或插件导入 MCP 服务（含密钥、OAuth）和 Skills",
       all: "全部服务",
       attention: "需要处理",
-      empty: "还没有受管服务。可手动添加或从 Codex 导入。",
-      addMcp: "添加 MCP",
-      serverName: "服务名（1–32 位字母、数字、下划线或连字符）",
-      transport: "传输类型",
-      executable: "可执行命令",
-      cwd: "工作目录（可选，宿主机绝对路径）",
-      arg: "参数",
-      addArg: "添加参数",
-      envName: "环境变量名",
-      addEnv: "添加环境变量",
-      headerName: "请求头名称",
-      addHeader: "添加请求头",
-      fieldValue: "值（存入凭据库）",
-      removeField: "移除",
-      startOnSave: "保存后立即启动",
-      saveStart: "保存并启动",
-      saveOff: "保存为停用",
-      hostHint:
-        "启用 stdio 会在 DSH 宿主机运行命令。只添加可信命令；参数逐项填写，不要在命令或参数中放密钥。",
-      urlHint:
-        "使用 HTTPS 或本机回环 HTTP。需要 OAuth 的服务可先不填请求头，保存后在服务行授权。",
-      duplicateKey: "请求头或变量名称重复。",
-      added: "已添加服务，连接结果请看服务状态。",
+      empty: "还没有可诊断的 MCP 服务。可在官方「连接器」添加或从 Codex 导入。",
       none: "当前没有需要处理的服务。",
       ready: "已连接",
       disabled: "已停用",
@@ -106,33 +80,26 @@ window.__ModuleLoader__.load({
       tools: "个工具",
       details: "详情",
       less: "收起",
-      restart: "重连",
-      login: "检查并授权",
-      reauth: "刷新授权",
-      key: "配置凭据",
+      restart: "重启",
+      login: "发起授权",
+      signOut: "退出登录",
+      confirmSignOut: "确认退出",
+      signedOut: "已退出 OAuth 登录。",
       enable: "启用",
       disable: "停用",
-      more: "更多",
-      remove: "删除",
-      confirmRemove:
-        "只删除下列服务在 DSH 中的配置。不会更改 Codex 源配置，也不会删除凭据。确认删除？",
-      removed: "已删除 DSH 服务配置。",
       restartHost: "启停设置已保存，重启 DSH 后生效。",
-      staticRow: "此条目由静态插件配置提供，不能在此删除。",
-      inheritedRow: "此条目不是用户独立新增的配置，不能在此删除。",
-      notUserRow: "此条目不属于用户配置，不能在此删除。",
-      nameConflict: "同名配置有冲突，无法安全操作。",
-      probe: "查看工具",
+      probe: "探测工具",
       registered: "插件托管",
-      checkAuth: "检查鉴权方式",
       authLink: "打开授权页 ↗",
       authWait: "完成浏览器授权后，面板会更新连接状态。",
-      manualLogin: "手动完成授权",
+      manualLogin: "粘贴回调完成登录",
       callbackLabel: "完整回调 URL",
       manualHint:
         "如果回环地址打不开，复制登录完成后地址栏中的完整 URL，只粘贴到这里。请通过 HTTPS 或可信隧道访问 DSH，不要分享此链接。",
       submitCallback: "提交回调",
+      cancelAuth: "取消授权",
       cancel: "取消",
+      dismiss: "关闭",
       load: "正在读取连接…",
       network: "无法访问管理接口，请刷新或检查插件状态。",
       saved: "操作已提交，以连接状态为准。",
@@ -158,33 +125,34 @@ window.__ModuleLoader__.load({
       pluginPath: "例如 /home/me/plugins/my-plugin",
       preview: "预览条目",
       review:
-        "仅导入勾选项；MCP 保存后停用，Skill 复制到当前 profile，供 Standard 会话发现。启用前请核对命令、目标和凭据引用。",
+        "仅导入勾选项；MCP 以官方独立配置行保存（按需加载、初始停用），Skill 复制到当前 profile 后自动生效。启用前请核对命令、目标和凭据引用。",
       apply: "导入所选",
       zero: "没有找到 MCP 服务或 Skill。",
-      skillsImported: "个 Skill 已导入 Standard。",
-      imported: "个 MCP 已导入，启用后开始连接。",
-      header: "请求头名称",
-      secret: "新凭据值",
-      bearer: "添加 Bearer 前缀",
-      save: "保存并绑定",
-      keyHint: "仅替换本服务所选请求头；密钥存入 DSH 凭据库，不回显。",
+      skillsImported: "个 Skill 已导入并自动生效。",
+      imported: "个 MCP 已导入官方配置行，启用后开始连接。",
       confirmEnable: "启用后将启动该命令或连接远端。确认信任此服务？",
       noTools: "服务未公布工具。",
       origin: "连接目标",
       keys: "变量 / 请求头",
       refs: "环境引用",
-      moreTools: "仅显示前 128 项。",
+      moreTools: "仅显示前 512 项。",
       working: "处理中…",
       sourceOff: "源配置已停用",
-      hint: "需要 OAuth 的服务会给出登录链接；仅支持 API Key 的服务请配置凭据。",
-      done: "关闭导入",
-      required: "请输入插件目录。",
-      test: "探测会新建一次临时连接。",
-      allDisabled: "导入后停用",
-      settingsChanged: "配置已变化，请刷新并重试。",
-      fill: "补填缺失凭据",
-      shared: "这是 profile 共享引用；所有使用它的服务都会收到此值。",
-      noMissing: "没有可补填的引用，请刷新状态。",
+      test: "探测会新建一次临时连接，最多返回 512 个工具。",
+      migrationTitle: "一键迁移旧版配置",
+      migrationDesc:
+        "检测到旧版 v1.x 字典配置服务，迁移到官方独立配置行后可直接在「连接器」管理并复用原生 OAuth：",
+      migrationCount: "个旧版服务",
+      previewMigration: "预览迁移",
+      applyMigration: "确认迁移到官方格式",
+      migrationDirect: "无感迁移",
+      migrationConvertOAuth: "转为原生 OAuth（迁后需重登一次）",
+      migrationBlocked: "暂不可迁移",
+      migrationEmpty: "没有可迁移的旧版服务。",
+      migrationDone: "迁移完成",
+      migrationMigrated: "已迁移服务",
+      migrationReauth: "以下服务已转为原生 OAuth，需重新授权一次：",
+      migrationFailed: "迁移失败：",
     };
     const en = {
       managedPlugins: "Codex plugins",
@@ -214,55 +182,29 @@ window.__ModuleLoader__.load({
       change_update: "Will update",
       change_unchanged: "Source in sync",
 
-      managed: "Managed servers",
+      nav: "MCP manager",
+      diagnostics: "Diagnostics & OAuth",
+      diagnosticsTip:
+        "Inspect live MCP status, probe tools, or complete remote OAuth by pasting the callback URL",
       needsAuth: "Authorization required",
       closePanel: "Close panel",
       conflict:
         "MCP Manager conflicts with the official Connectors bundle. Disable Connectors in Experimental plugins before enabling MCP Manager.",
-      nav: "MCP manager",
-      edit: "Edit",
-      editMcp: "Edit MCP server",
-      saveRestart: "Save and restart",
-      saveDisabled: "Save (keep disabled)",
-      keepValue: "Leave blank to keep",
-      editSecrets:
-        "Existing header and environment values are hidden. Leave blank to keep, enter a replacement or remove the binding.",
-      endpointWarning:
-        "Changing the endpoint drops old headers unless you re-enter their values. Sign in again for OAuth.",
-      unchanged: "No configuration changes; no restart needed.",
-      staleEdit:
-        "Configuration changed. Cancel and reopen the editor to load the latest settings.",
       unknown: "Unknown",
-      static: "Static configuration",
+      source_serverRow: "Server row",
+      source_connector: "Built-in connector",
+      source_legacyDict: "Legacy config",
+      source_static: "Static config",
       intro:
-        "DSH connects to these MCP servers to provide tools to agents. Check the connection or sign-in status of servers you added, imported from Codex, or enabled through a plugin. To update a whole plugin, open Codex plugins.",
+        "Inspect live MCP status, probe tools, and complete remote OAuth by pasting the callback URL. Add, edit, or delete custom MCP servers directly in official Connectors; update Codex plugins in Codex plugins.",
       reload: "Refresh",
       import: "Import from Codex",
+      importTip:
+        "Import MCP servers (with secrets & OAuth) and Skills from local Codex config or plugins",
       all: "All servers",
       attention: "Needs attention",
-      empty: "No managed servers yet. Add one or import from Codex.",
-      addMcp: "Add MCP server",
-      serverName: "Server name (1–32 letters, digits, underscores or hyphens)",
-      transport: "Transport",
-      executable: "Executable command",
-      cwd: "Working directory (optional absolute host path)",
-      arg: "Argument",
-      addArg: "Add argument",
-      envName: "Environment variable name",
-      addEnv: "Add environment variable",
-      headerName: "Header name",
-      addHeader: "Add header",
-      fieldValue: "Value (stored in credentials)",
-      removeField: "Remove",
-      startOnSave: "Start immediately after saving",
-      saveStart: "Save and start",
-      saveOff: "Save disabled",
-      hostHint:
-        "Enabling stdio runs the command on the DSH host. Use trusted commands only, enter arguments separately and keep secrets out of arguments.",
-      urlHint:
-        "Use HTTPS or loopback HTTP. For OAuth, leave headers empty and sign in from the server row after saving.",
-      duplicateKey: "Duplicate header or variable name.",
-      added: "Server added. See connection status for the result.",
+      empty:
+        "No MCP servers to diagnose yet. Add one in official Connectors or import from Codex.",
       none: "No servers need attention.",
       ready: "Connected",
       disabled: "Disabled",
@@ -274,37 +216,27 @@ window.__ModuleLoader__.load({
       tools: "tools",
       details: "Details",
       less: "Collapse",
-      restart: "Reconnect",
-      login: "Check & sign in",
-      reauth: "Renew access",
-      key: "Set credential",
+      restart: "Restart",
+      login: "Start OAuth",
+      signOut: "Sign out",
+      confirmSignOut: "Confirm sign out",
+      signedOut: "Signed out of OAuth.",
       enable: "Enable",
       disable: "Disable",
-      more: "More",
-      remove: "Delete",
-      confirmRemove:
-        "Delete only the following server configuration from DSH? The Codex source and stored credentials will be kept.",
-      removed: "DSH server configuration deleted.",
       restartHost: "Setting saved. Restart DSH to apply it.",
-      staticRow:
-        "This entry comes from a static plugin configuration and cannot be deleted here.",
-      inheritedRow:
-        "This is not a user-only configuration and cannot be deleted here.",
-      notUserRow:
-        "This entry is not owned by user settings and cannot be deleted here.",
-      nameConflict: "Conflicting server names prevent a safe change.",
-      probe: "List tools",
+      probe: "Probe tools",
       registered: "Plugin-owned",
-      checkAuth: "Check authentication",
       authLink: "Open sign-in page ↗",
-      manualLogin: "Complete sign-in manually",
+      authWait:
+        "Open the sign-in page, then return here. Connection status will update.",
+      manualLogin: "Paste callback to complete sign-in",
       callbackLabel: "Full callback URL",
       manualHint:
         "If the loopback page cannot open, copy the full URL from the address bar after signing in. Paste it only here, over HTTPS or a trusted tunnel. Do not share it.",
       submitCallback: "Submit callback",
-      authWait:
-        "Open the sign-in page, then return here. Connection status will update.",
+      cancelAuth: "Cancel OAuth",
       cancel: "Cancel",
+      dismiss: "Dismiss",
       load: "Reading connections…",
       network: "Management API unavailable. Refresh or check the plugin.",
       saved: "Request submitted. See connection status for the result.",
@@ -332,36 +264,37 @@ window.__ModuleLoader__.load({
       pluginPath: "e.g. /home/me/plugins/my-plugin",
       preview: "Preview items",
       review:
-        "Selected MCP servers start disabled. Selected skills are copied into this profile for Standard sessions. Review commands, destinations and credential references before enabling.",
+        "Selected MCP servers are saved as official server rows (on-demand, initially disabled). Selected skills are copied into this profile and hot-reload automatically. Review commands, destinations, and credential references before enabling.",
       apply: "Import selected",
       zero: "No MCP servers or skills found.",
-      skillsImported: "skills imported into Standard.",
-      imported: "MCP servers imported. Enable them to connect.",
-      header: "Header name",
-      secret: "New credential",
-      bearer: "Add Bearer prefix",
-      save: "Save and bind",
-      keyHint:
-        "Replaces only this header on this server. Secrets stay in the DSH credential store.",
+      skillsImported: "skills imported and active automatically.",
+      imported:
+        "MCP servers imported as official server rows. Enable them to connect.",
       confirmEnable:
         "This will launch the command or contact the remote endpoint. Trust and enable this server?",
       noTools: "No tools advertised.",
       origin: "Destination",
       keys: "Variables / headers",
       refs: "Environment references",
-      moreTools: "Showing up to 128 tools.",
+      moreTools: "Showing up to 512 tools.",
       working: "Working…",
       sourceOff: "Disabled at source",
-      hint: "OAuth services provide a sign-in link. For API key services, set a credential instead.",
-      done: "Close import",
-      required: "Enter the plugin directory.",
-      test: "Probing opens a temporary connection.",
-      allDisabled: "Imported disabled",
-      settingsChanged: "Configuration changed. Refresh and retry.",
-      fill: "Supply missing credential",
-      shared:
-        "This is a profile-wide reference. Every server using it receives this value.",
-      noMissing: "No writable missing references. Refresh status.",
+      test: "Probing opens a temporary connection and returns up to 512 tools.",
+      migrationTitle: "One-click legacy migration",
+      migrationDesc:
+        "Legacy v1.x dictionary servers found. Migrate them to official server rows to manage them in Connectors with native OAuth:",
+      migrationCount: "legacy servers",
+      previewMigration: "Preview migration",
+      applyMigration: "Migrate to official format",
+      migrationDirect: "Seamless migration",
+      migrationConvertOAuth: "Convert to native OAuth (re-sign-in once)",
+      migrationBlocked: "Blocked",
+      migrationEmpty: "No legacy servers eligible for migration.",
+      migrationDone: "Migration complete",
+      migrationMigrated: "Migrated",
+      migrationReauth:
+        "Converted to native OAuth — please sign in once again for:",
+      migrationFailed: "Failed:",
     };
     const css = `
       .mcpdesk { display: grid; gap: 16px; min-width: 0; font: inherit; font-size: 14px; line-height: 20px; color: var(--dsw-alias-label-primary); container-type: inline-size; }
@@ -379,12 +312,18 @@ window.__ModuleLoader__.load({
       .mcpdesk .list { display: grid; gap: 2px; min-width: 0; }
       .mcpdesk .row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; padding: 8px 0; }
       .mcpdesk .art { width: 48px; height: 48px; border: .5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-lg); flex: none; display: grid; place-items: center; }
-      .mcpdesk .grow { flex: 1 1 150px; overflow-wrap: anywhere; min-width: 0; }
+      .mcpdesk .grow { flex: 1 1 180px; overflow-wrap: anywhere; min-width: 0; }
+      .mcpdesk .badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; font-size: 12px; line-height: 18px; border: .5px solid var(--dsw-alias-border-l3); color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-layer-1); }
+      .mcpdesk .badge-ok { color: var(--dsw-alias-state-success-primary); border-color: var(--dsw-alias-state-success-primary); }
+      .mcpdesk .badge-warn { color: var(--dsw-alias-state-warn-primary); border-color: var(--dsw-alias-state-warn-primary); }
+      .mcpdesk .badge-danger { color: var(--dsw-alias-state-error-primary, var(--dsw-alias-state-warn-primary)); border-color: var(--dsw-alias-state-error-primary, var(--dsw-alias-state-warn-primary)); }
+      .mcpdesk .migration { padding: 12px 16px; border: .5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-bg-layer-1); }
       .mcpdesk .state { display: inline-flex; align-items: center; gap: 6px; color: var(--dsw-alias-label-secondary); font-size: 13px; }
       .mcpdesk .state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-label-tertiary); }
       .mcpdesk .state.connected::before { background: var(--dsw-alias-state-success-primary); }
       .mcpdesk .state:is(.failed,.waiting-credentials,.waiting-authorization,.reconnecting)::before { background: var(--dsw-alias-state-warn-primary); }
       .mcpdesk .item > .sub { margin: 2px 0 12px; padding: 12px 16px; border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-bg-layer-1); }
+      .mcpdesk .item > .notice { margin: 0 0 8px; }
       .mcpdesk .footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; border-top: .5px solid var(--dsw-alias-border-l3); padding-top: 12px; margin-top: 4px; }
       .mcpdesk .path { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; border: .5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-lg); padding: 12px; }
       .mcpdesk .preview { padding: 8px 0; border-top: .5px solid var(--dsw-alias-border-l3); }
@@ -441,248 +380,6 @@ window.__ModuleLoader__.load({
             { size: "sm", variant: "outline", onClick: click, ...props },
             label,
           );
-        function ExtraFields({ kind, disabled, initial = [] }) {
-          const [ids, setIds] = useState(() => initial.map((_, i) => i)),
-            next = useRef(initial.length),
-            args = kind === "args";
-          const title = t(
-            args ? "arg" : kind === "env" ? "envName" : "headerName",
-          );
-          return h(
-            "div",
-            { className: "sub" },
-            ids.map((id, i) =>
-              h(
-                "div",
-                { className: "bar", key: id },
-                h(
-                  "label",
-                  null,
-                  title + " " + (i + 1),
-                  h(Input, {
-                    name: args ? "arg" : "fieldKey",
-                    defaultValue: initial[id] ?? "",
-                    readOnly: !args && id < initial.length,
-                    required: !args,
-                    disabled,
-                  }),
-                ),
-                !args &&
-                  h(
-                    "label",
-                    null,
-                    t("fieldValue"),
-                    h(Input, {
-                      placeholder: id < initial.length ? t("keepValue") : "",
-                      name: "fieldValue",
-                      type: "password",
-                      autoComplete: "new-password",
-                      disabled,
-                    }),
-                  ),
-                btn(
-                  t("removeField"),
-                  () => setIds(ids.filter((n) => n !== id)),
-                  {
-                    disabled,
-                    "aria-label":
-                      t("removeField") + " " + title + " " + (i + 1),
-                  },
-                ),
-              ),
-            ),
-            h(
-              "div",
-              null,
-              btn(
-                t(args ? "addArg" : kind === "env" ? "addEnv" : "addHeader"),
-                () => setIds([...ids, next.current++]),
-                { disabled },
-              ),
-            ),
-          );
-        }
-        function ServerForm({ busy, ready, onSave, onCancel, onError, draft }) {
-          const formId = R.useId();
-          const [transport, choose] = useState(
-              draft?.transport ?? "streamable-http",
-            ),
-            [enabled, start] = useState(draft?.enabled ?? true),
-            [url, setUrl] = useState(draft?.url ?? ""),
-            stdio = transport === "stdio";
-          const field = (label, name, props = {}) =>
-            h(
-              "label",
-              null,
-              label,
-              h(Input, { name, disabled: busy, ...props }),
-            );
-          function submit(event) {
-            event.preventDefault();
-            if (busy || !ready) return;
-            const fd = new FormData(event.currentTarget),
-              name = fd.get("serverName").trim(),
-              keys = fd.getAll("fieldKey").map((s) => s.trim()),
-              vals = fd.getAll("fieldValue");
-            if (
-              new Set(keys.map((k) => (stdio ? k : k.toLowerCase()))).size !==
-              keys.length
-            ) {
-              onError(t("duplicateKey"));
-              return;
-            }
-            let newEndpoint = false;
-            if (draft && !stdio) {
-              try {
-                newEndpoint =
-                  new URL(url.trim()).href !== new URL(draft.url).href;
-              } catch {
-                onError(t("urlHint"));
-                return;
-              }
-            }
-            const fields = Object.fromEntries(
-              keys.flatMap((k, i) => {
-                if (draft?.keys.includes(k) && vals[i] === "")
-                  return newEndpoint ? [] : [[k, null]];
-                return [[k, vals[i]]];
-              }),
-            );
-            const config = stdio
-              ? {
-                  command: fd.get("command").trim(),
-                  args: fd.getAll("arg"),
-                  env: fields,
-                  ...(fd.get("cwd").trim()
-                    ? { cwd: fd.get("cwd").trim() }
-                    : {}),
-                }
-              : { url: fd.get("url").trim(), http_headers: fields };
-            onSave(
-              draft
-                ? {
-                    action: "update",
-                    name: draft.name,
-                    transport,
-                    config,
-                    revision: draft.revision,
-                  }
-                : { action: "add", name, transport, config, enabled },
-            );
-          }
-          return h(
-            "form",
-            { className: "box sub", onSubmit: submit, autoComplete: "off" },
-            field(t("serverName"), "serverName", {
-              required: true,
-              maxLength: 32,
-              autoFocus: true,
-              readOnly: !!draft,
-              defaultValue: draft?.name ?? "",
-            }),
-            draft
-              ? h(
-                  "small",
-                  null,
-                  t("transport") +
-                    " · " +
-                    (stdio ? "stdio" : "Streamable HTTP"),
-                )
-              : h(SegmentedControl, {
-                  id: formId,
-                  value: transport,
-                  label: t("transport"),
-                  options: [
-                    { value: "streamable-http", label: "Streamable HTTP" },
-                    { value: "stdio", label: "stdio" },
-                  ],
-                  onChange: choose,
-                  disabled: busy || !!draft,
-                }),
-            h("small", null, t(stdio ? "hostHint" : "urlHint")),
-            h(
-              "div",
-              {
-                key: transport,
-                className: "sub",
-                role: draft ? undefined : "tabpanel",
-                id: formId + "-" + transport + "-panel",
-                "aria-labelledby": draft ? undefined : formId + "-" + transport,
-              },
-              stdio
-                ? field(t("executable"), "command", {
-                    required: true,
-                    placeholder: "node",
-                    defaultValue: draft?.command ?? "",
-                  })
-                : field("URL", "url", {
-                    type: "url",
-                    required: true,
-                    placeholder: "https://example.com/mcp",
-                    value: url,
-                    onChange: (e) => setUrl(e.target.value),
-                  }),
-              draft && h("small", null, t("editSecrets")),
-              draft &&
-                !stdio &&
-                url !== draft.url &&
-                h(
-                  "p",
-                  { className: "notice", role: "status" },
-                  t("endpointWarning"),
-                ),
-              stdio &&
-                field(t("cwd"), "cwd", { defaultValue: draft?.cwd ?? "" }),
-              stdio &&
-                h(ExtraFields, {
-                  kind: "args",
-                  disabled: busy,
-                  initial: draft?.args,
-                }),
-              h(ExtraFields, {
-                kind: stdio ? "env" : "headers",
-                disabled: busy,
-                initial: draft?.keys,
-              }),
-            ),
-            draft && !ready && h("p", { role: "status" }, t("staleEdit")),
-            !draft &&
-              h(
-                "label",
-                { className: "line" },
-                h("input", {
-                  type: "checkbox",
-                  checked: enabled,
-                  disabled: busy,
-                  onChange: (e) => start(e.target.checked),
-                }),
-                t("startOnSave"),
-              ),
-            h(
-              "div",
-              { className: "footer" },
-              btn(t("cancel"), onCancel, { disabled: busy }),
-              h(
-                Button,
-                {
-                  type: "submit",
-                  size: "sm",
-                  variant: "primary",
-                  disabled: busy || !ready,
-                },
-                t(
-                  draft
-                    ? enabled
-                      ? "saveRestart"
-                      : "saveDisabled"
-                    : enabled
-                      ? "saveStart"
-                      : "saveOff",
-                ),
-              ),
-            ),
-          );
-        }
         function Panel({
           view,
           initialImport = false,
@@ -696,17 +393,12 @@ window.__ModuleLoader__.load({
             [busy, setBusy] = useState(false),
             [filter, tab] = useState(false),
             [open, setOpen] = useState(""),
-            [credentials, setCredentials] = useState(""),
-            [key, setKey] = useState(""),
-            [missing, setMissing] = useState([]),
-            [ref, chooseRef] = useState(""),
-            [header, setHeader] = useState("Authorization"),
-            [bearer, setBearer] = useState(true),
             [link, setLink] = useState(null),
-            [toolList, setTools] = useState(null);
-          const [adding, setAdding] = useState(false),
-            [editing, setEditing] = useState(null),
-            [imports, panel] = useState(initialImport),
+            [toolList, setTools] = useState(null),
+            [confirmSignOut, setConfirmSignOut] = useState(""),
+            [migrationPreview, setMigrationPreview] = useState(null),
+            [migrationResult, setMigrationResult] = useState(null);
+          const [imports, panel] = useState(initialImport),
             [kind, type] = useState(initialKind),
             [location, path] = useState(""),
             [customPath, setCustomPath] = useState(false),
@@ -723,6 +415,7 @@ window.__ModuleLoader__.load({
               const d = await api({ action: "list" }, s);
               if (!s.aborted && id === seq.current) {
                 setData(d);
+                if (!d.legacyCount) setMigrationPreview(null);
                 setLink((prev) =>
                   prev &&
                   d.rows.some(
@@ -730,6 +423,14 @@ window.__ModuleLoader__.load({
                   )
                     ? prev
                     : null,
+                );
+                setConfirmSignOut((prev) =>
+                  prev &&
+                  d.rows.some(
+                    (r) => r.name === prev && r.nativeOAuth && r.canSignOut,
+                  )
+                    ? prev
+                    : "",
                 );
               }
             } catch (e) {
@@ -796,15 +497,22 @@ window.__ModuleLoader__.load({
             setBusy(true);
             msg("");
             try {
-              const r = await api(
-                {
-                  ...b,
-                  revision: b.revision ?? data?.revision,
-                  rowRevision: data?.rows.find((r) => r.name === b.name)
-                    ?.rowRevision,
-                },
-                life.current.signal,
-              );
+              const payload = { ...b };
+              if (["probe", "restart", "enable"].includes(b.action)) {
+                const rowRevision = data?.rows.find(
+                  (r) => r.name === b.name,
+                )?.rowRevision;
+                if (rowRevision !== undefined)
+                  payload.rowRevision = rowRevision;
+              }
+              if (
+                b.action === "enable" &&
+                payload.revision === undefined &&
+                data?.revision !== undefined
+              ) {
+                payload.revision = data.revision;
+              }
+              const r = await api(payload, life.current.signal);
               if (!life.current.signal.aborted) {
                 if (then) then(r);
                 else msg(t("saved"));
@@ -813,8 +521,6 @@ window.__ModuleLoader__.load({
             } catch (e) {
               if (!life.current.signal.aborted) {
                 msg(e.message || t("network"));
-                if (b.action === "update" || b.action === "editView")
-                  await reload();
               }
             } finally {
               lock.current = false;
@@ -826,71 +532,33 @@ window.__ModuleLoader__.load({
             clear = () => {
               preview(null);
               select([]);
-            },
-            closeKey = () => {
-              setCredentials("");
-              setKey("");
-              setMissing([]);
-              chooseRef("");
             };
           const toggleRow = (n) => {
-              setOpen(open === n ? "" : n);
-              closeKey();
-              setTools(null);
-            },
-            openKey = (n) => {
-              closeKey();
-              setOpen(n);
-              setCredentials(n);
-              setHeader("Authorization");
-              setBearer(true);
-            },
-            fill = (n) =>
-              act({ action: "missing", name: n }, (v) => {
-                closeKey();
-                if (!v.refs.length) {
-                  msg(t("noMissing"));
-                  return;
-                }
-                setOpen(n);
-                setCredentials(n);
-                setMissing(v.refs);
-                chooseRef(v.refs[0]);
-              });
+            setOpen(open === n ? "" : n);
+          };
           function login(r) {
-            act(
-              { action: "login", name: r.name, refresh: r.oauthBound },
-              (v) => {
-                if (v.url) setLink({ name: r.name, url: v.url });
-                else msg(t("saved"));
-              },
-            );
+            setConfirmSignOut("");
+            act({ action: "login", name: r.name }, (v) => {
+              if (v.url) setLink({ name: r.name, url: v.url });
+              else msg(t("saved"));
+            });
           }
           const toggle = (r) => {
             if (
               !r.enabled &&
               !window.confirm(
-                t("confirmEnable") + "\n" + r.name + " · " + r.address,
+                t("confirmEnable") +
+                  "\n" +
+                  r.name +
+                  (r.address ? " · " + r.address : ""),
               )
             )
               return;
             act(
               { action: "enable", name: r.name, enabled: !r.enabled },
               (result) =>
-                msg(t(result.restartRequired ? "restartHost" : "saved")),
+                msg(t(result?.restartRequired ? "restartHost" : "saved")),
             );
-          };
-          const remove = (r) => {
-            if (!window.confirm(t("confirmRemove") + "\n" + r.name)) return;
-            act({ action: "remove", name: r.name, confirmed: true }, () => {
-              if (open === r.name) {
-                setOpen("");
-                closeKey();
-              }
-              if (link?.name === r.name) setLink(null);
-              if (toolList?.name === r.name) setTools(null);
-              msg(t("removed"));
-            });
           };
           const alertRow = (r) =>
             [
@@ -906,29 +574,18 @@ window.__ModuleLoader__.load({
             "waiting-credentials": "waiting",
             reconnecting: "retrying",
           };
+          const sourceKey = {
+            serverRow: "source_serverRow",
+            connector: "source_connector",
+            legacyDict: "source_legacyDict",
+            static: "source_static",
+          };
           function row(r) {
-            const http = r.transport === "streamable-http",
-              auth = http && r.enabled && (!r.hasAuth || r.oauthBound),
-              name = r.name,
-              details = open === name;
-            const main =
-              r.enabled === false
-                ? null
-                : r.state === "waiting-credentials" &&
-                    r.editable &&
-                    !r.oauthBound
-                  ? button(t("fill"), () => fill(name))
-                  : alertRow(r) && auth
-                    ? button(
-                        t(r.oauthBound ? "reauth" : "login"),
-                        () => login(r),
-                        { variant: "primary" },
-                      )
-                    : alertRow(r)
-                      ? button(t("restart"), () =>
-                          act({ action: "restart", name }),
-                        )
-                      : null;
+            const name = r.name,
+              details = open === name,
+              srcKey = sourceKey[r.source] || (r.static ? "source_static" : "");
+            const hasDetails =
+              !!r.address || (r.keys && r.keys.length > 0) || !!r.note;
             return h(
               "article",
               { className: "item", key: name },
@@ -943,14 +600,33 @@ window.__ModuleLoader__.load({
                 h(
                   "div",
                   { className: "grow" },
-                  h("strong", null, name),
+                  h(
+                    "div",
+                    { className: "line" },
+                    h("strong", null, name),
+                    srcKey &&
+                      h(
+                        "span",
+                        {
+                          className:
+                            "badge" +
+                            (r.source === "legacyDict" ? " badge-warn" : ""),
+                        },
+                        t(srcKey),
+                      ),
+                  ),
                   h(
                     "div",
                     { className: "muted" },
                     r.transport || t("registered"),
-                    r.static ? " · " + t("static") : "",
                     r.count != null ? " · " + r.count + " " + t("tools") : "",
                   ),
+                  r.address &&
+                    h(
+                      "div",
+                      { className: "muted" },
+                      h("code", null, r.address),
+                    ),
                 ),
                 h(
                   "span",
@@ -960,14 +636,63 @@ window.__ModuleLoader__.load({
                 h(
                   "div",
                   { className: "actions" },
-                  main,
-                  button(null, () => toggleRow(name), {
-                    variant: "ghost",
-                    icon: icon(IconSettingsOutlineRegular),
-                    "aria-expanded": details,
-                    "aria-label": t("details") + " · " + name,
-                    title: t("details"),
-                  }),
+                  r.enabled !== false &&
+                    r.nativeOAuth &&
+                    !r.waitingForCallback &&
+                    button(t("login"), () => login(r), {
+                      variant: alertRow(r) ? "primary" : "outline",
+                    }),
+                  r.enabled !== false &&
+                    button(
+                      t("probe"),
+                      () =>
+                        act({ action: "probe", name }, (v) =>
+                          setTools({ name, ...v }),
+                        ),
+                      { title: t("test") },
+                    ),
+                  r.enabled !== false &&
+                    button(
+                      t("restart"),
+                      () => act({ action: "restart", name }),
+                      {
+                        variant:
+                          !r.nativeOAuth && alertRow(r) && !r.waitingForCallback
+                            ? "primary"
+                            : "outline",
+                      },
+                    ),
+                  r.nativeOAuth &&
+                    r.canSignOut &&
+                    (confirmSignOut === name
+                      ? h(
+                          R.Fragment,
+                          null,
+                          button(
+                            t("confirmSignOut"),
+                            () =>
+                              act({ action: "signOut", name }, () => {
+                                setConfirmSignOut("");
+                                if (link?.name === name) setLink(null);
+                                msg(t("signedOut"));
+                              }),
+                            { variant: "primary" },
+                          ),
+                          button(t("cancel"), () => setConfirmSignOut(""), {
+                            variant: "ghost",
+                          }),
+                        )
+                      : button(t("signOut"), () => setConfirmSignOut(name), {
+                          variant: "ghost",
+                        })),
+                  hasDetails &&
+                    button(null, () => toggleRow(name), {
+                      variant: "ghost",
+                      icon: icon(IconSettingsOutlineRegular),
+                      "aria-expanded": details,
+                      "aria-label": t("details") + " · " + name,
+                      title: t("details"),
+                    }),
                   r.toggleable &&
                     h(Switch, {
                       checked: !!r.enabled,
@@ -977,6 +702,7 @@ window.__ModuleLoader__.load({
                     }),
                 ),
               ),
+              r.reason && h("p", { className: "notice" }, r.reason),
               r.waitingForCallback &&
                 h(
                   "div",
@@ -997,7 +723,7 @@ window.__ModuleLoader__.load({
                         },
                         t("authLink"),
                       ),
-                    button(t("cancel"), () =>
+                    button(t("cancelAuth"), () =>
                       act(
                         { action: "cancel", name, attemptId: r.attemptId },
                         () => setLink(null),
@@ -1061,6 +787,27 @@ window.__ModuleLoader__.load({
                     ),
                   ),
                 ),
+              toolList?.name === name &&
+                h(
+                  "div",
+                  { className: "sub" },
+                  h(
+                    "div",
+                    { className: "toolbar" },
+                    h(
+                      "small",
+                      null,
+                      toolList.tools.length +
+                        " " +
+                        t("tools") +
+                        (toolList.truncated ? " · " + t("moreTools") : ""),
+                    ),
+                    button(t("less"), () => setTools(null), {
+                      variant: "ghost",
+                    }),
+                  ),
+                  h("code", null, toolList.tools.join(" · ") || t("noTools")),
+                ),
               details &&
                 h(
                   "div",
@@ -1074,142 +821,171 @@ window.__ModuleLoader__.load({
                     ),
                   r.keys?.length > 0 &&
                     h("small", null, t("keys") + ": " + r.keys.join(", ")),
-                  r.reason && h("p", { className: "notice" }, r.reason),
                   r.note && h("small", null, r.note),
-                  http && h("small", null, t("hint")),
+                ),
+            );
+          }
+          const migrationCard =
+            !imports &&
+            (data?.legacyCount > 0 || migrationResult) &&
+            h(
+              "section",
+              { className: "migration sub" },
+              data?.legacyCount > 0 &&
+                h(
+                  "div",
+                  { className: "sub" },
                   h(
                     "div",
-                    { className: "bar" },
-                    auth &&
-                      button(t(r.oauthBound ? "reauth" : "login"), () =>
-                        login(r),
-                      ),
-                    http &&
-                      !r.nativeOAuth &&
-                      (!r.static || r.enabled) &&
-                      button(t("key"), () => openKey(name)),
-                    r.enabled !== false &&
-                      button(t("restart"), () =>
-                        act({ action: "restart", name }),
-                      ),
-                    r.enabled !== false &&
-                      button(
-                        t("probe"),
-                        () =>
-                          act({ action: "probe", name }, (v) =>
-                            setTools({ name, ...v }),
-                          ),
-                        { title: t("test") },
-                      ),
-                  ),
-                  h(
-                    "div",
-                    { className: "bar" },
-                    r.removal === "allowed" &&
-                      button(t("edit"), () =>
-                        act({ action: "editView", name }, (draft) => {
-                          panel(false);
-                          setAdding(false);
-                          closeKey();
-                          setEditing(draft);
-                        }),
-                      ),
-                    r.removal === "allowed"
-                      ? button(t("remove"), () => remove(r))
-                      : h("small", null, t(r.removal || "notUserRow")),
-                  ),
-                  toolList?.name === name &&
-                    h(
-                      "code",
-                      null,
-                      toolList.tools.join(" · ") || t("noTools"),
-                      toolList.truncated ? " · " + t("moreTools") : "",
-                    ),
-                  credentials === name &&
+                    { className: "toolbar" },
                     h(
                       "div",
-                      { className: "box sub" },
+                      { className: "grow" },
+                      h("strong", null, t("migrationTitle")),
                       h(
-                        "small",
-                        null,
-                        t(missing.length ? "shared" : "keyHint"),
+                        "p",
+                        { className: "muted" },
+                        t("migrationDesc") +
+                          " " +
+                          data.legacyCount +
+                          " " +
+                          t("migrationCount"),
                       ),
-                      missing.length
-                        ? h(
-                            "label",
-                            null,
-                            t("refs"),
+                    ),
+                    !migrationPreview &&
+                      button(
+                        t("previewMigration"),
+                        () =>
+                          act({ action: "previewMigration" }, (v) => {
+                            setMigrationPreview(v);
+                            setMigrationResult(null);
+                          }),
+                        { variant: "primary" },
+                      ),
+                  ),
+                  migrationPreview &&
+                    h(
+                      "div",
+                      { className: "sub" },
+                      migrationPreview.items.length
+                        ? migrationPreview.items.map((item) =>
                             h(
-                              "select",
-                              {
-                                value: ref,
-                                onChange: (e) => chooseRef(e.target.value),
-                              },
-                              missing.map((k) =>
-                                h("option", { key: k, value: k }, k),
+                              "div",
+                              { className: "preview", key: item.name },
+                              h(
+                                "div",
+                                { className: "line" },
+                                h("strong", null, item.name),
+                                h(
+                                  "small",
+                                  null,
+                                  item.transport +
+                                    (item.enabled === false
+                                      ? " · " + t("disabled")
+                                      : ""),
+                                ),
+                                item.blocked
+                                  ? h(
+                                      "span",
+                                      { className: "badge badge-danger" },
+                                      t("migrationBlocked"),
+                                    )
+                                  : h(
+                                      "span",
+                                      {
+                                        className:
+                                          "badge " +
+                                          (item.mode === "convert-oauth"
+                                            ? "badge-warn"
+                                            : "badge-ok"),
+                                      },
+                                      t(
+                                        item.mode === "convert-oauth"
+                                          ? "migrationConvertOAuth"
+                                          : "migrationDirect",
+                                      ),
+                                    ),
                               ),
+                              item.blocked &&
+                                h("p", { className: "notice" }, item.blocked),
                             ),
                           )
-                        : h(
-                            "label",
-                            null,
-                            t("header"),
-                            h(Input, {
-                              value: header,
-                              onChange: (e) => setHeader(e.target.value),
-                            }),
-                          ),
-                      h(
-                        "label",
-                        null,
-                        t("secret"),
-                        h(Input, {
-                          type: "password",
-                          autoComplete: "new-password",
-                          value: key,
-                          onChange: (e) => setKey(e.target.value),
-                        }),
-                      ),
-                      !missing.length &&
-                        h(
-                          "label",
-                          { className: "line" },
-                          h("input", {
-                            type: "checkbox",
-                            checked: bearer,
-                            onChange: (e) => setBearer(e.target.checked),
-                          }),
-                          t("bearer"),
-                        ),
+                        : h("small", null, t("migrationEmpty")),
                       h(
                         "div",
-                        { className: "bar" },
+                        { className: "footer" },
+                        button(t("cancel"), () => setMigrationPreview(null), {
+                          variant: "ghost",
+                        }),
                         button(
-                          t("save"),
+                          t("applyMigration"),
                           () =>
                             act(
-                              missing.length
-                                ? { action: "fill", name, ref, value: key }
-                                : {
-                                    action: "credential",
-                                    name,
-                                    header,
-                                    value: key,
-                                    bearer,
-                                  },
-                              () => {
-                                closeKey();
-                                msg(t("saved"));
+                              {
+                                action: "applyMigration",
+                                revision: migrationPreview.revision,
+                              },
+                              (res) => {
+                                setMigrationPreview(null);
+                                setMigrationResult(res);
                               },
                             ),
-                          { disabled: busy || !key },
+                          {
+                            variant: "primary",
+                            disabled: busy || !migrationPreview.canMigrate,
+                          },
                         ),
-                        button(t("cancel"), closeKey),
+                      ),
+                    ),
+                ),
+              migrationResult &&
+                h(
+                  "div",
+                  { className: "sub", role: "status" },
+                  h(
+                    "div",
+                    { className: "toolbar" },
+                    h("strong", null, t("migrationDone")),
+                    button(t("dismiss"), () => setMigrationResult(null), {
+                      variant: "ghost",
+                    }),
+                  ),
+                  h(
+                    "small",
+                    null,
+                    t("migrationMigrated") +
+                      ": " +
+                      (migrationResult.migrated?.length ?? 0) +
+                      (migrationResult.migrated?.length
+                        ? " (" + migrationResult.migrated.join(", ") + ")"
+                        : ""),
+                  ),
+                  migrationResult.reauthRequired?.length > 0 &&
+                    h(
+                      "p",
+                      { className: "notice" },
+                      t("migrationReauth") +
+                        " " +
+                        migrationResult.reauthRequired.join(", "),
+                    ),
+                  migrationResult.failed?.length > 0 &&
+                    h(
+                      "div",
+                      { className: "sub" },
+                      migrationResult.failed.map((f) =>
+                        h(
+                          "p",
+                          { className: "notice", key: f.name },
+                          t("migrationFailed") +
+                            " " +
+                            f.name +
+                            " · " +
+                            f.reason,
+                        ),
                       ),
                     ),
                 ),
             );
-          }
           const importPanel =
             imports &&
             h(
@@ -1502,20 +1278,9 @@ window.__ModuleLoader__.load({
                 ),
             );
           const rows = (data?.rows || []).filter((r) => !filter || alertRow(r));
-          const formOpen = imports || adding || !!editing;
-          const title = t(
-            imports
-              ? "import"
-              : editing
-                ? "editMcp"
-                : adding
-                  ? "addMcp"
-                  : "managed",
-          );
+          const title = t(imports ? "import" : "diagnostics");
           const back = () => {
             panel(false);
-            setAdding(false);
-            setEditing(null);
             clear();
           };
           const content = h(
@@ -1523,25 +1288,25 @@ window.__ModuleLoader__.load({
             { className: "mcpdesk" },
             h("style", null, css),
             view !== "dialog" && h("h2", null, title),
-            !formOpen && h("p", { className: "muted" }, t("intro")),
+            !imports && h("p", { className: "muted" }, t("intro")),
             view === "page" && h("p", { className: "notice" }, t("conflict")),
             imports &&
               !initialImport &&
               h(
                 "div",
                 null,
-                button(t("managed"), back, {
+                button(t("diagnostics"), back, {
                   variant: "ghost",
                   icon: icon(IconChevronLeftOutlineRegular),
                 }),
               ),
-            !formOpen &&
+            !imports &&
               h(
                 "div",
                 { className: "toolbar" },
                 h(SegmentedControl, {
                   id: ids + "-filter",
-                  label: t("managed"),
+                  label: t("diagnostics"),
                   value: filter ? "attention" : "all",
                   disabled: busy,
                   onChange: (next) => tab(next === "attention"),
@@ -1579,16 +1344,10 @@ window.__ModuleLoader__.load({
                       panel(true);
                       clear();
                     },
-                    { icon: icon(IconDownloadOutlineRegular) },
-                  ),
-                  button(
-                    t("addMcp"),
-                    () => {
-                      clear();
-                      msg("");
-                      setAdding(true);
+                    {
+                      icon: icon(IconDownloadOutlineRegular),
+                      title: t("importTip"),
                     },
-                    { variant: "primary", icon: icon(IconPlusOutlineRegular) },
                   ),
                 ),
               ),
@@ -1598,41 +1357,9 @@ window.__ModuleLoader__.load({
                 { className: "notice", role: "status" },
                 message || t("working"),
               ),
-            (adding || editing) &&
-              h(ServerForm, {
-                key: editing
-                  ? `edit:${editing.name}:${editing.revision}`
-                  : "add",
-                draft: editing,
-                busy,
-                ready:
-                  !!data && (!editing || data.revision === editing.revision),
-                onCancel: () => {
-                  setAdding(false);
-                  setEditing(null);
-                },
-                onError: msg,
-                onSave: (b) =>
-                  act(b, (r) => {
-                    setAdding(false);
-                    tab(false);
-                    setOpen(r.name);
-                    closeKey();
-                    setTools(null);
-                    setEditing(null);
-                    msg(
-                      t(
-                        b.action === "add"
-                          ? "added"
-                          : r.changed
-                            ? "saved"
-                            : "unchanged",
-                      ),
-                    );
-                  }),
-              }),
+            migrationCard,
             importPanel,
-            !formOpen &&
+            !imports &&
               h(
                 "div",
                 {
@@ -1711,6 +1438,7 @@ window.__ModuleLoader__.load({
                 btn(t("import"), () => show({ mode: "import" }), {
                   variant: "primary",
                   icon: icon(IconPlusOutlineRegular),
+                  title: t("importTip"),
                 }),
               ),
             ),
@@ -2001,7 +1729,6 @@ window.__ModuleLoader__.load({
                         "small",
                         null,
                         t("change_" + r.status),
-
                         r.reason ? " · " + r.reason : "",
                       ),
                       r.changes?.map((d) =>
@@ -2043,11 +1770,11 @@ window.__ModuleLoader__.load({
             null,
             h("style", null, css),
             btn(
-              h("span", { className: "mcpdesk-entry-label" }, t("managed")),
+              h("span", { className: "mcpdesk-entry-label" }, t("diagnostics")),
               () => setMode("manage"),
               {
-                "aria-label": t("managed"),
-                title: t("intro"),
+                "aria-label": t("diagnostics"),
+                title: t("diagnosticsTip"),
                 className: "mcpdesk-entry",
                 icon: icon(IconSettingsOutlineRegular),
               },
@@ -2057,7 +1784,7 @@ window.__ModuleLoader__.load({
               () => setMode("import"),
               {
                 "aria-label": t("import"),
-                title: t("import"),
+                title: t("importTip"),
                 className: "mcpdesk-entry",
                 icon: icon(IconDownloadOutlineRegular),
               },

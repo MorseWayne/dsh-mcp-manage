@@ -1,12 +1,23 @@
-import semver from "semver";
-import { check, own, put, snapshot, UserError } from "./common.js";
 import {
+  findServerRow,
+  listServerRows,
+  occupiedNames,
+  rowsRevision,
+} from "./server-rows.js";
+import semver from "semver";
+import {
+  check,
+  credential,
+  optionalSnapshot,
+  own,
+  UserError,
+} from "./common.js";
+import {
+  applyServerRows,
   convert,
   detectCodexPlugins,
   identifyPlugin,
   loadSource,
-  occupied,
-  writeChanges,
 } from "./imports.js";
 import {
   installedSkillDigest,
@@ -88,18 +99,29 @@ function checkSelection(selection, eligible) {
   );
 }
 
-// Imported literals receive random credential references. Linking an old import
-// verifies the referenced value locally without including it in the receipt or UI.
+// Compare the effective header/env value so both v1 whole-header secrets
+// and official token-only Bearer bindings can link to the same source.
 async function matchesOld(ctx, r, local) {
-  for (const [ref, value] of r.secrets) {
-    const field = r.entry.transport === "stdio" ? "env" : "headers";
-    const key = Object.keys(r.entry[field]).find(
-      (k) => r.entry[field][k] === "${credential:" + ref + "}",
-    );
-    const bound = /^\$\{credential:(DSH_MCP_IMPORT_[0-9a-f]{32})\}$/.exec(
-      local[field]?.[key] ?? "",
-    );
-    if (!bound || (await ctx.credentials.resolve(bound[1]))?.value !== value)
+  const field = r.entry.transport === "stdio" ? "env" : "headers";
+  const literals = new Map(
+    r.secrets.map(([ref, value]) => [credential(ref), value]),
+  );
+  for (const [key, configured] of Object.entries(r.entry[field])) {
+    const token = configured.replace(/^Bearer /, "");
+    if (!literals.has(token)) continue;
+    const expected =
+      configured.slice(0, configured.length - token.length) +
+      literals.get(token);
+    const match =
+      /^(Bearer )?\$\{credential:(DSH_MCP_IMPORT_[0-9a-f]{32}|MCP_[A-Z0-9_]+)\}$/.exec(
+        local[field]?.[key],
+      );
+    if (!match) return false;
+    const resolved = await ctx.credentials.resolve(match[2]);
+    if (
+      typeof resolved?.value !== "string" ||
+      (match[1] ?? "") + resolved.value !== expected
+    )
       return false;
     r.entry[field][key] = local[field][key];
   }
@@ -129,8 +151,8 @@ async function prepare(ctx, request, records) {
     "插件来源或关联已变化。",
   );
   const current = linking ? undefined : prior,
-    f = snapshot(ctx);
-  const taken = occupied(ctx, f);
+    legacy = optionalSnapshot(ctx);
+  const taken = occupiedNames(ctx, legacy);
   const skillSource = await previewSkills(
     ctx,
     source.root,
@@ -165,6 +187,14 @@ async function prepare(ctx, request, records) {
     ...Object.keys(current?.servers ?? {}),
   ])) {
     const base = own(current?.servers, name) ? current.servers[name] : null;
+    const row = findServerRow(ctx, name);
+    if (!linking && !row && own(legacy?.rawServers, name)) {
+      add("mcp", name, "conflict", {
+        reason:
+          "此服务仍在旧版配置中，请先在运行诊断面板完成一键迁移后再更新插件。",
+      });
+      continue;
+    }
     if (!own(source.servers, name)) {
       add("mcp", name, "retained");
       continue;
@@ -179,7 +209,7 @@ async function prepare(ctx, request, records) {
       continue;
     }
     const desired = serverBaseline(r),
-      local = f.rawServers?.[name];
+      local = row?.config;
     witnesses.push([
       "mcp",
       name,
@@ -196,11 +226,7 @@ async function prepare(ctx, request, records) {
         continue;
       }
       if (linking) {
-        if (
-          !local ||
-          !f.canRemove(name) ||
-          !(await matchesOld(ctx, r, local))
-        ) {
+        if (!local || !row.inserted || !(await matchesOld(ctx, r, local))) {
           add("mcp", name, "unavailable", {
             reason: "没有可核实匹配的用户配置。",
           });
@@ -214,8 +240,12 @@ async function prepare(ctx, request, records) {
       else
         add("mcp", name, "available", details, {
           baseline: desired,
-          ops: [put(["servers", name], r.entry)],
-          secrets: r.secrets,
+          write: {
+            name,
+            config: r.entry,
+            secrets: r.secrets,
+            disabled: r.disabled,
+          },
         });
       continue;
     }
@@ -223,7 +253,7 @@ async function prepare(ctx, request, records) {
       add("mcp", name, "missing");
       continue;
     }
-    if (!f.canRemove(name)) {
+    if (!row.inserted) {
       add("mcp", name, "conflict", {
         reason: "服务已不属于当前 profile 的用户配置。",
       });
@@ -277,24 +307,23 @@ async function prepare(ctx, request, records) {
     }
     let secrets = [];
     if (fields.includes(binding) && r.entry[binding]) {
+      const changed = new Set();
       for (const key of Object.keys(r.entry[binding])) {
         if (
           own(base.bindings, key) &&
           base.bindings[key] === desired.bindings[key]
         )
           r.entry[binding][key] = local[binding][key];
+        else changed.add(r.entry[binding][key].replace(/^Bearer /, ""));
       }
-      const used = new Set(Object.values(r.entry[binding]));
-      secrets = r.secrets.filter(([ref]) =>
-        used.has("${credential:" + ref + "}"),
-      );
+      secrets = r.secrets.filter(([ref]) => changed.has(credential(ref)));
       desired.installed[binding] = fingerprint(r.entry[binding]);
     }
-    const ops = fields.map((k) =>
-      own(r.entry, k)
-        ? put(["servers", name, k], r.entry[k])
-        : { op: "unset", path: ["servers", name, k] },
-    );
+    const config = { ...local };
+    for (const field of fields) {
+      if (own(r.entry, field)) config[field] = r.entry[field];
+      else delete config[field];
+    }
     for (const k of fields) {
       if (own(r.entry, k))
         next.servers[name].installed[k] = desired.installed[k];
@@ -314,7 +343,13 @@ async function prepare(ctx, request, records) {
         after: display(r.entry[k]),
       };
     });
-    add("mcp", name, "update", { changes }, { ops, secrets });
+    add(
+      "mcp",
+      name,
+      "update",
+      { changes },
+      { write: { name, row, config, secrets } },
+    );
   }
 
   const skillNames = new Set(skillSource.rows.map((r) => r.name));
@@ -390,7 +425,8 @@ async function prepare(ctx, request, records) {
   const revision = fingerprint([
     origin,
     current ?? null,
-    f.revision,
+    legacy?.revision ?? null,
+    rowsRevision(listServerRows(ctx)),
     rows,
     witnesses,
   ]);
@@ -408,7 +444,7 @@ async function prepare(ctx, request, records) {
         current.path !== origin.path ||
         rows.some((r) => ["update", "missing", "retained"].includes(r.status))),
   };
-  return { preview, next, choices, operations, f };
+  return { preview, next, choices, operations };
 }
 
 export async function pluginChange(ctx, request, apply) {
@@ -416,7 +452,7 @@ export async function pluginChange(ctx, request, apply) {
   if (!apply)
     return (await prepare(ctx, request, await readReceipts(ctx))).preview;
   return changeReceipts(ctx, async (records, save) => {
-    const { preview, next, choices, operations, f } = await prepare(
+    const { preview, next, choices, operations } = await prepare(
       ctx,
       request,
       records,
@@ -428,8 +464,7 @@ export async function pluginChange(ctx, request, apply) {
     const selected = request.components ?? [];
     checkSelection(selected, choices);
     check(preview.changed || selected.length, "没有要保存的变更。");
-    const ops = [],
-      secrets = [],
+    const writes = [],
       skills = [];
     for (const row of preview.rows) {
       if (!selected.includes(row.key) && row.status !== "update") continue;
@@ -438,8 +473,7 @@ export async function pluginChange(ctx, request, apply) {
         next[row.kind === "mcp" ? "servers" : "skills"][row.name] =
           work.baseline;
       if (work.item) skills.push(work.item);
-      ops.push(...(work.ops ?? []));
-      secrets.push(...(work.secrets ?? []));
+      if (work.write) writes.push(work.write);
     }
     assertUnowned(
       records,
@@ -449,7 +483,7 @@ export async function pluginChange(ctx, request, apply) {
     );
     save(next);
     await installSkills(ctx, skills, async () => {
-      if (ops.length) await writeChanges(ctx, f, secrets, ops);
+      await applyServerRows(ctx, writes);
     });
     return { saved: true };
   });

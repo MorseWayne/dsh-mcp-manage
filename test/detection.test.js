@@ -3,8 +3,12 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { defaultCodexPath, loadSource } from "../src/imports.js";
-import { management } from "../index.js";
+import {
+  defaultCodexPath,
+  detectCodexConfig,
+  detectCodexPlugins,
+  loadSource,
+} from "../src/imports.js";
 import { rm } from "node:fs/promises";
 
 test("opening the importer locates only default file metadata, leaving parsing to preview", async (t) => {
@@ -23,11 +27,7 @@ test("opening the importer locates only default file metadata, leaving parsing t
     defaultCodexPath("", root),
     path.join(root, ".codex", "config.toml"),
   );
-  const service = management({}, () => {
-    throw Error("Unexpected OAuth operation");
-  });
-  t.after(() => service.dispose());
-  const detect = () => service.action({ action: "detectCodexConfig" });
+  const detect = detectCodexConfig;
   assert.deepEqual(await detect(), { path: file, status: "missing" });
   await writeFile(file, "not a TOML file [secret marker");
   assert.deepEqual(await detect(), { path: file, status: "found" });
@@ -53,14 +53,12 @@ test("plugin discovery lists version roots from CODEX_HOME without importing, an
   const root = await mkdtemp(path.join(tmpdir(), "dsh-plugin-detect-"));
   const previous = process.env.CODEX_HOME;
   process.env.CODEX_HOME = root;
-  const service = management({}, () => {});
   t.after(async () => {
-    service.dispose();
     if (previous === undefined) delete process.env.CODEX_HOME;
     else process.env.CODEX_HOME = previous;
     await rm(root, { recursive: true, force: true });
   });
-  const detect = () => service.action({ action: "detectCodexPlugins" });
+  const detect = detectCodexPlugins;
   const cache = path.join(root, "plugins", "cache");
   assert.deepEqual(await detect(), {
     status: "missing",

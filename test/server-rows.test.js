@@ -239,22 +239,59 @@ test("insert rolls back successful credential writes on storage and editor failu
   assert.equal(entries.length, 0);
 });
 
-test("disable failure reports the host result and leaves the inserted row's credentials intact", async () => {
-  for (const application of ["overridden", "failed"]) {
-    const { ctx, vault } = fixture();
-    ctx.pluginManager = { setPluginEnabled: () => ({ application }) };
+test("disable failure removes the exact inserted row and restores previous credentials", async () => {
+  for (const application of [
+    "overridden",
+    "failed",
+    "restart-required",
+    "throw",
+  ]) {
+    const { ctx, entries, vault } = fixture();
+    vault.set("EXISTING", "previous");
+    ctx.configEditor.remove = (entry) => {
+      assert.equal(entry, entries[0]);
+      entries.splice(0, 1);
+    };
+    ctx.pluginManager = {
+      setPluginEnabled: () => {
+        if (application === "throw") throw new Error("disable failed");
+        return { application };
+      },
+    };
     await assert.rejects(
       insertServerRow(ctx, {
         name: "one",
-        config: { env: { X: credential("KEY") } },
+        config: {},
         disabled: true,
-        secrets: [["KEY", "value"]],
+        secrets: [
+          ["KEY", "value"],
+          ["EXISTING", "changed"],
+        ],
       }),
-      UserError,
     );
-    assert.ok(findServerRow(ctx, "one"));
-    assert.equal(vault.get("KEY"), "value");
+    assert.equal(entries.length, 0);
+    assert.deepEqual([...vault], [["EXISTING", "previous"]]);
   }
+});
+
+test("missing post-insert configuration rolls back credentials and the exact editor entry", async () => {
+  const { ctx, entries, vault } = fixture();
+  ctx.configEditor.configuration = () => [];
+  ctx.configEditor.remove = (entry) => {
+    assert.equal(entry, entries[0]);
+    entries.pop();
+  };
+  await assert.rejects(
+    insertServerRow(ctx, {
+      name: "one",
+      config: {},
+      disabled: true,
+      secrets: [["KEY", "value"]],
+    }),
+    /无法定位/,
+  );
+  assert.equal(entries.length, 0);
+  assert.equal(vault.size, 0);
 });
 
 test("update compares raw config at edit time and rolls back credentials after a conflict", async () => {

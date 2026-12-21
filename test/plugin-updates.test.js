@@ -3,8 +3,17 @@ import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { management } from "../index.js";
-import { readReceipts } from "../src/plugin-receipts.js";
+import { importer } from "../src/imports.js";
+import {
+  listManagedPlugins,
+  pluginChange,
+  unlinkPlugin,
+} from "../src/plugin-updates.js";
+import {
+  changeReceipts,
+  fingerprint,
+  readReceipts,
+} from "../src/plugin-receipts.js";
 
 async function fixture(t) {
   const root = await mkdtemp(path.join(tmpdir(), "dsh-managed-plugin-")),
@@ -19,18 +28,20 @@ async function fixture(t) {
     await rm(root, { recursive: true, force: true });
   });
   const servers = {},
+    legacy = {},
+    entries = [],
     form = {
       ns: "mcp",
       revision: 2,
       base: { servers: {} },
-      user: { servers },
-      value: { servers },
+      user: { servers: legacy },
+      value: { servers: legacy },
     };
   const manager = {
     options: {
       name: "@deepseek-ai/dsh-mcp-manager",
       id: "mcp",
-      config: { servers },
+      config: { servers: legacy },
     },
   };
   const preset = {
@@ -46,40 +57,47 @@ async function fixture(t) {
   const ctx = {
     profileContext: { dir: profile },
     configEditor: {
-      entries: () => [preset, manager],
+      entries: () => [preset, manager, ...entries],
+      configuration() {
+        return this.entries().map((entry) => ({
+          entry,
+          inserted: !entry.inherited,
+        }));
+      },
+      insert(options) {
+        entries.push({ options });
+        servers[options.config.serverName] = options.config;
+      },
+      editRow(row, fn) {
+        servers[row.options.config.serverName] = row.options.config = fn(
+          row.options.config,
+        );
+      },
       edit: async (r, fn) => {
         r.options.config = fn(r.options.config);
       },
     },
     settings: {
       describe: () => [form],
-      mutate: async (ns, ops, rev) => {
-        assert.equal(rev, form.revision);
-        form.revision++;
-        for (const op of ops) {
-          const [, n, k] = op.path;
-          if (!k) servers[n] = op.value;
-          else if (op.op === "set") servers[n][k] = op.value;
-          else delete servers[n][k];
-        }
-      },
     },
-    mcpManager: {
-      list: () =>
-        Object.keys(servers).map((name) => ({
-          name,
-          status: { state: "disabled" },
-        })),
-    },
+    mcpManager: { list: () => [] },
     credentials: {
       set: (k, v) => vault.set(k, v),
       unset: (k) => vault.delete(k),
       resolve: (k) => ({ value: vault.get(k) }),
     },
   };
-  const m = management(ctx, () => {});
-  t.after(() => m.dispose());
-  const action = (action, input) => m.action({ action, ...input });
+  const imports = importer(ctx);
+  t.after(() => imports.dispose());
+  const actions = {
+    preview: (b) => imports.preview(b.kind, b.location),
+    import: (b) => imports.commit(b.id, b.names, b.skills),
+    codexPlugins: async () => ({ plugins: await listManagedPlugins(ctx) }),
+    previewPluginChange: (b) => pluginChange(ctx, b, false),
+    applyPluginChange: (b) => pluginChange(ctx, b, true),
+    unlinkCodexPlugin: (b) => unlinkPlugin(ctx, b.id, b.revision),
+  };
+  const action = (name, input) => actions[name](input);
   const base = path.join(home, "plugins", "cache", "market", "demo"),
     old = path.join(base, "1.2.0"),
     newer = path.join(base, "1.10.0");
@@ -121,6 +139,8 @@ async function fixture(t) {
     action,
     servers,
     record,
+    entries,
+    legacy,
     old,
     newer,
     write,
@@ -135,7 +155,7 @@ async function fixture(t) {
 test("cache upgrade refreshes the imported subset and resources in place, preserving local state and unchanged secret references", async (t) => {
   const f = await fixture(t);
   const { servers } = f;
-  servers.svc.enabled = true;
+  f.entries[0].disabled = true;
   servers.svc.toolLoading = "eager";
   servers.svc.reconnect = { enabled: false };
   const ref = servers.svc.headers["X-Literal"];
@@ -161,7 +181,8 @@ test("cache upgrade refreshes the imported subset and resources in place, preser
     ["update", "available", "update"],
   );
   await f.apply(p);
-  assert.equal(servers.svc.enabled, true);
+  assert.ok(!Object.hasOwn(servers.svc, "enabled"));
+  assert.equal(f.entries[0].disabled, true);
   assert.equal(servers.svc.toolLoading, "eager");
   assert.equal(servers.svc.toolCallTimeoutMs, 30000);
   assert.equal(servers.svc.headers["X-Literal"], ref);
@@ -176,7 +197,8 @@ test("cache upgrade refreshes the imported subset and resources in place, preser
   );
   await assert.rejects(f.apply(p), /预览/);
   await f.apply(await f.preview(), ["mcp:extra"]);
-  assert.equal(servers.extra.enabled, false);
+  assert.equal(servers.extra.serverName, "extra");
+  assert.ok(!Object.hasOwn(servers.extra, "enabled"));
 });
 test("same-version refresh refuses stale source, local edits and concurrent writes; failed batch restores skill and receipt", async (t) => {
   const f = await fixture(t);
@@ -194,7 +216,7 @@ test("same-version refresh refuses stale source, local edits and concurrent writ
   await writeFile(f.installed, file);
   const before = await readReceipts(f.ctx);
   const q = await f.preview();
-  f.ctx.settings.mutate = () => {
+  f.ctx.configEditor.editRow = () => {
     throw Error("conflict");
   };
   await assert.rejects(f.apply(q), /conflict/);
@@ -260,4 +282,113 @@ test("endpoint drift prevents applying source credentials; unlinking releases on
   assert.match(await readFile(f.installed, "utf8"), /original$/);
   assert.ok(f.servers.svc.headers["X-Literal"]);
   assert.equal(f.vault.size, 1);
+});
+
+test("row ownership, row revisions and legacy migration gate updates", async (t) => {
+  const f = await fixture(t);
+  await f.write(f.newer, "1.10.0", "new");
+  const p = await f.preview();
+  f.entries[0].disabled = true;
+  await assert.rejects(f.apply(p), /预览/);
+  f.entries[0].inherited = true;
+  assert.equal((await f.preview()).canApply, false);
+  f.legacy.svc = f.entries.pop().options.config;
+  const row = (await f.preview()).rows.find((r) => r.name === "svc");
+  assert.equal(row.status, "conflict");
+  assert.equal(
+    row.reason,
+    "此服务仍在旧版配置中，请先在运行诊断面板完成一键迁移后再更新插件。",
+  );
+});
+
+test("link verifies whole-header legacy secrets and official Bearer token bindings", async (t) => {
+  const f = await fixture(t);
+  await rm(path.join(f.profile, "dsh-mcp-manage/plugins.sqlite"));
+  await f.write(f.old, "1.2.0", "original", {
+    svc: { ...f.data.svc, http_headers: { Authorization: "Bearer abc" } },
+  });
+  const link = { mode: "link", location: f.old };
+  for (const [prefix, ref, value] of [
+    ["", "DSH_MCP_IMPORT_" + "a".repeat(32), "Bearer abc"],
+    ["Bearer ", "MCP_SVC_TOKEN", "abc"],
+  ]) {
+    f.servers.svc.headers = {
+      Authorization: prefix + "${credential:" + ref + "}",
+    };
+    f.vault.set(ref, value);
+    assert.equal(
+      (await f.action("previewPluginChange", link)).rows[0].status,
+      "match",
+    );
+    f.vault.set(ref, "wrong");
+    assert.equal(
+      (await f.action("previewPluginChange", link)).rows[0].status,
+      "unavailable",
+    );
+  }
+});
+
+test("a failed subsequent plugin insert rolls back updated config, credentials, skill and receipt", async (t) => {
+  const f = await fixture(t);
+  const before = structuredClone(f.servers.svc);
+  const receipts = await readReceipts(f.ctx);
+  await f.write(f.newer, "1.10.0", "new", {
+    svc: {
+      ...f.data.svc,
+      http_headers: { Authorization: "Bearer next", "X-Literal": "rotated" },
+    },
+    extra: { command: "echo" },
+  });
+  const p = await f.preview();
+  f.ctx.configEditor.insert = () => {
+    throw Error("row unavailable");
+  };
+  await assert.rejects(f.apply(p, ["mcp:extra"]), /row unavailable/);
+  assert.deepEqual(f.servers.svc, before);
+  assert.deepEqual(
+    [...f.vault],
+    [["MCP_SVC_HEADER_X_LITERAL", "fixture-secret"]],
+  );
+  assert.deepEqual(await readReceipts(f.ctx), receipts);
+  assert.match(await readFile(f.installed, "utf8"), /original$/);
+});
+
+test("a migrated v1 receipt updates only changed fields and retains its legacy header binding", async (t) => {
+  const f = await fixture(t);
+  const ref = "DSH_MCP_IMPORT_" + "b".repeat(32);
+  const headers = { "X-Literal": "${credential:" + ref + "}" };
+  f.servers.svc.headers = headers;
+  f.vault.clear();
+  f.vault.set(ref, "local rotation");
+  await changeReceipts(f.ctx, ([receipt], save) => {
+    receipt.servers.svc.installed.headers = fingerprint(headers);
+    save(receipt);
+  });
+  await f.write(f.newer, "1.10.0", "original", {
+    svc: {
+      ...f.data.svc,
+      http_headers: {
+        ...f.data.svc.http_headers,
+        Authorization: "Bearer new-token",
+      },
+    },
+  });
+  const p = await f.preview();
+  assert.deepEqual(
+    p.rows[0].changes.map((change) => change.field),
+    ["headers"],
+  );
+  await f.apply(p);
+  assert.equal(f.servers.svc.headers["X-Literal"], headers["X-Literal"]);
+  assert.equal(
+    f.servers.svc.headers.Authorization,
+    "Bearer ${credential:MCP_SVC_TOKEN}",
+  );
+  assert.deepEqual(
+    [...f.vault],
+    [
+      [ref, "local rotation"],
+      ["MCP_SVC_TOKEN", "new-token"],
+    ],
+  );
 });

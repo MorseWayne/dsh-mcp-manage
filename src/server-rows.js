@@ -152,26 +152,46 @@ export async function insertServerRow(
     secrets,
     extractCredentialRefs(rowConfig),
     foreignRefs(rows, name),
-    () => editor.insert({ id, name: serverRow, config: rowConfig }),
+    async () => {
+      await editor.insert({ id, name: serverRow, config: rowConfig });
+      if (!disabled) return;
+      let inserted;
+      try {
+        inserted = listServerRows(ctx).find(
+          (row) => row.id === id && row.name === name,
+        );
+        check(inserted?.pluginId, "无法定位新增的独立配置行。");
+        const result = await ctx.pluginManager.setPluginEnabled(
+          inserted.pluginId,
+          false,
+        );
+        if (result != null) {
+          check(
+            result.application !== "overridden",
+            "此条目的启停状态被更高优先级配置覆盖。",
+          );
+          check(result.application === "applied", "宿主未能禁用此条目。");
+        }
+      } catch (error) {
+        try {
+          const entry =
+            inserted?.entry ??
+            editor
+              .entries?.()
+              .find(
+                ({ options }) =>
+                  options.id === id &&
+                  options.name === serverRow &&
+                  options.config?.serverName === name,
+              );
+          if (entry) await editor.remove?.(entry);
+        } catch {
+          // Preserve the disable error while writeRow rolls back the credentials.
+        }
+        throw error;
+      }
+    },
   );
-  if (disabled) {
-    const inserted = findServerRow(ctx, name);
-    check(inserted?.pluginId, "无法定位新增的独立配置行。");
-    const result = await ctx.pluginManager.setPluginEnabled(
-      inserted.pluginId,
-      false,
-    );
-    if (result != null) {
-      check(
-        result.application !== "overridden",
-        "此条目的启停状态被更高优先级配置覆盖。",
-      );
-      check(
-        ["applied", "restart-required"].includes(result.application),
-        "宿主未能禁用此条目。",
-      );
-    }
-  }
   return { id, name, disabled };
 }
 

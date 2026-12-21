@@ -1,8 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { tmpdir } from "node:os";
 import { management } from "../index.js";
 
 import { migrateToolLoading } from "../src/common.js";
@@ -81,167 +78,6 @@ function fixture(t) {
     rows: async () => (await action({ action: "list" })).rows,
   };
 }
-test("editing an enabled HTTP entry keeps credentials host-side and submits one native reconfiguration", async (t) => {
-  const { form, ctx, action, changes, stored } = fixture(t);
-  const name = "web";
-  await action({
-    action: "add",
-    name,
-    transport: "streamable-http",
-    config: {
-      url: "https://one.test/mcp",
-      http_headers: {
-        Authorization: "Bearer private",
-        "X-Remove": "private-two",
-      },
-    },
-  });
-  const entry = form.value.servers.web,
-    kept = entry.headers.Authorization;
-  entry.toolLoading = "eager";
-  entry.startupTimeoutMs = 4321;
-  const draft = await action({ action: "editView", name });
-  assert.deepEqual(draft.keys, ["Authorization", "X-Remove"]);
-  assert.ok(!JSON.stringify(draft).includes("private"));
-  assert.ok(!JSON.stringify(draft).includes(kept));
-  const update = (headers, url = draft.url) =>
-    action({
-      action: "update",
-      name,
-      transport: draft.transport,
-      config: { url, http_headers: headers },
-    });
-  let writes = 0;
-  const mutate = ctx.settings.mutate;
-  ctx.settings.mutate = (...args) => {
-    writes++;
-    return mutate(...args);
-  };
-  const size = changes.length;
-  assert.equal(
-    (await update({ Authorization: null, "X-Remove": null })).changed,
-    false,
-  );
-  assert.equal(changes.length, size);
-  assert.equal(writes, 0);
-  await assert.rejects(
-    update({ Authorization: null }, "https://two.test/mcp"),
-    /旧请求头/,
-  );
-  assert.equal(writes, 0);
-  const result = await update({ Authorization: null, "X-New": "fresh" });
-  assert.deepEqual(result, { name, changed: true, enabled: true });
-  assert.equal(writes, 1);
-  assert.equal(form.value.servers.web.headers.Authorization, kept);
-  assert.ok(!("X-Remove" in form.value.servers.web.headers));
-  assert.ok(!JSON.stringify(form).includes("fresh"));
-  assert.equal(form.value.servers.web.startupTimeoutMs, 4321);
-  assert.equal(form.value.servers.web.toolLoading, "eager");
-  await update({}, "https://two.test/mcp");
-  assert.equal(writes, 2);
-  assert.deepEqual(form.value.servers.web.headers, {});
-  assert.equal(form.value.servers.web.enabled, true);
-  assert.equal(stored.size, 3);
-});
-test("stdio edit preserves disabled state, argv boundaries and draft revision", async (t) => {
-  const { form, action, changes, stored } = fixture(t);
-  const name = "local",
-    transport = "stdio",
-    config = {
-      command: "node",
-      args: ["one"],
-      cwd: tmpdir(),
-      env: { KEY: "private-marker" },
-    };
-  await action({ action: "add", name, transport, config, enabled: false });
-  const draft = await action({ action: "editView", name });
-  assert.deepEqual(draft.args, ["one"]);
-  assert.deepEqual(draft.keys, ["KEY"]);
-  assert.ok(!JSON.stringify(draft).includes("private-marker"));
-  const b = {
-    action: "update",
-    name,
-    revision: draft.revision,
-    transport,
-    config: {
-      command: "other",
-      args: ["one file", "--port", "5"],
-      env: { KEY: null },
-    },
-  };
-  const keep = form.value.servers.local.env.KEY;
-  await action(b);
-  assert.equal(form.value.servers.local.enabled, false);
-  assert.equal(form.value.servers.local.command, "other");
-  assert.equal(form.value.servers.local.cwd, "");
-  assert.deepEqual(form.value.servers.local.args, b.config.args);
-  assert.equal(form.value.servers.local.env.KEY, keep);
-  const before = changes.length;
-  assert.equal(
-    (await action({ ...b, revision: form.revision })).changed,
-    false,
-  );
-  assert.equal(changes.length, before);
-  const rev = form.revision;
-  await action({ action: "enable", name, enabled: true });
-  await assert.rejects(action({ ...b, revision: rev }), /配置已变化/);
-  assert.equal(form.value.servers.local.enabled, true);
-  assert.equal(stored.size, 1);
-  for (const patch of [
-    { enabled: false },
-    { transport: "streamable-http" },
-    { config: { ...b.config, env: { UNKNOWN: null } } },
-    { name: "base" },
-    { name: "dynamic" },
-  ])
-    await assert.rejects(action({ ...b, revision: form.revision, ...patch }));
-});
-test("only confirmed user-owned DSH entries can be removed; import source, siblings and credentials survive", async (t) => {
-  const { form, changes, rows, action, stored } = fixture(t);
-  const root = await mkdtemp(path.join(tmpdir(), "dsh-lifecycle-"));
-  t.after(async () => {
-    assert.equal(await realpath(root), root);
-    assert.equal(path.dirname(root), tmpdir());
-    await rm(root, { recursive: true });
-  });
-  const file = path.join(root, "config.toml"),
-    source =
-      '[mcp_servers.imported]\nurl="https://example.test/mcp"\n[mcp_servers.imported.http_headers]\nX-Key="fixture"';
-  await writeFile(file, source);
-  const plan = await action({
-    action: "preview",
-    kind: "toml",
-    location: file,
-  });
-  await action({ action: "import", id: plan.id, names: ["imported"] });
-  const list = await rows();
-  assert.equal(list.find((r) => r.name === "imported").removal, "allowed");
-  assert.equal(list.find((r) => r.name === "base").removal, "inheritedRow");
-  assert.equal(list.find((r) => r.name === "dynamic").toggleable, false);
-  const d = { action: "remove", name: "imported", confirmed: true },
-    before = changes.length;
-  for (const patch of [
-    { confirmed: false },
-    { revision: -1 },
-    { name: "base" },
-    { name: "dynamic" },
-    { rowRevision: "stale-static" },
-  ])
-    await assert.rejects(action({ ...d, ...patch }));
-  assert.equal(changes.length, before);
-  await action({ action: "enable", name: "imported", enabled: true });
-  const keys = [...stored];
-  assert.equal(keys.length, 1);
-  await action(d);
-  assert.deepEqual(changes.at(-1), {
-    op: "unset",
-    path: ["servers", "imported"],
-  });
-  assert.deepEqual(Object.keys(form.value.servers), ["base"]);
-  assert.equal(form.value.servers.base.enabled, false);
-  assert.deepEqual([...stored], keys);
-  assert.equal(await readFile(file, "utf8"), source);
-});
 test("a legacy entry can be disabled and re-enabled without its fiber, never deleting or toggling the bundle", async (t) => {
   const { ctx, entries, action, rows, changes } = fixture(t);
   const legacy = (name) => ({
@@ -267,7 +103,7 @@ test("a legacy entry can be disabled and re-enabled without its fiber, never del
     },
   };
   const old = (await rows()).find((r) => r.name === "one");
-  assert.equal(old.removal, "staticRow");
+  assert.equal(old.source, "static");
   assert.equal(old.toggleable, true);
   await assert.rejects(
     action({
@@ -353,6 +189,119 @@ test("startup migration retries the raw manager revision, preserves explicit cho
     command: "echo",
     enabled: false,
     env: { TOKEN: "${credential:EXISTING}" },
+    toolLoading: "on-demand",
+  });
+});
+
+test("migration previews only user rows, preserves raw config and reports per-row recovery", async (t) => {
+  const { ctx, entries, form, changes, action } = fixture(t);
+  const hash = "a".repeat(32);
+  const ref = "DSH_MCP_OAUTH_" + hash;
+  const headers = {
+    aUtHoRiZaTiOn: "Bearer ${credential:" + ref + "}",
+    X: "keep",
+  };
+  const raw = {
+    direct: {
+      transport: "stdio",
+      command: "echo",
+      toolLoading: "eager",
+      enabled: false,
+    },
+    web: { transport: "streamable-http", headers },
+    fail: { command: "other" },
+    stranded: { command: "echo", enabled: false },
+    expr: { env: { X: { __jsExpr: "dynamic" } } },
+    "bad.name": {},
+    idTaken: {},
+    nameTaken: {},
+  };
+  Object.assign(form.user.servers, raw);
+  Object.assign(form.value.servers, raw);
+  entries[0].options.config = { servers: form.user.servers };
+  entries.push(
+    { options: { id: "mcp-server-idTaken", name: "other" } },
+    {
+      options: {
+        id: "custom",
+        name: "@deepseek-ai/dsh-mcp-manager/server",
+        config: { serverName: "nameTaken" },
+      },
+    },
+  );
+  const cleanup = [];
+  ctx.credentials.unset = (key) => {
+    cleanup.push(key);
+    throw Error("cleanup");
+  };
+  ctx.credentials.deleteRecord = (key) => cleanup.push(key);
+  ctx.configEditor.insert = (options) => {
+    if (options.config.serverName === "fail") {
+      form.revision++;
+      throw Error("insert failed");
+    }
+    entries.push({ options });
+  };
+  ctx.pluginManager = {
+    setPluginEnabled(id, enabled) {
+      if (id === "mcp-server-stranded") throw Error("disable failed");
+      assert.equal(id, "mcp-server-direct");
+      assert.equal(enabled, false);
+      return { application: "applied" };
+    },
+  };
+  ctx.configEditor.remove = () => {
+    throw Error("remove failed");
+  };
+  const plan = await action({ action: "previewMigration" });
+  assert.equal(plan.canMigrate, true);
+  assert.deepEqual(
+    plan.items.filter((i) => i.blocked).map((i) => i.name),
+    ["expr", "bad.name", "idTaken", "nameTaken"],
+  );
+  assert.deepEqual(
+    plan.items.find((i) => i.name === "web"),
+    {
+      name: "web",
+      transport: "streamable-http",
+      enabled: true,
+      mode: "convert-oauth",
+      blocked: null,
+    },
+  );
+  assert.ok(!plan.items.some((i) => i.name === "base"));
+  await assert.rejects(
+    action({ action: "applyMigration", revision: -1 }),
+    /配置已变化/,
+  );
+  assert.equal(changes.length, 0);
+  const result = await action({
+    action: "applyMigration",
+    revision: plan.revision,
+  });
+  assert.deepEqual(result.migrated, ["direct", "web"]);
+  assert.deepEqual(
+    result.failed.map((i) => i.name),
+    ["fail", "stranded"],
+  );
+  assert.deepEqual(result.reauthRequired, ["web"]);
+  assert.deepEqual(cleanup, [ref, "dsh-mcp-manage/oauth-" + hash]);
+  assert.deepEqual(form.user.servers.fail, raw.fail);
+  assert.equal(form.user.servers.stranded, undefined);
+  assert.equal(form.user.servers.direct, undefined);
+  assert.equal(form.user.servers.web, undefined);
+  const configs = entries.slice(-3).map((e) => e.options.config);
+  assert.deepEqual(configs[0], {
+    transport: "stdio",
+    command: "echo",
+    toolLoading: "eager",
+    serverName: "direct",
+  });
+  assert.deepEqual(configs[1], {
+    transport: "streamable-http",
+    headers: { X: "keep" },
+    oauth: { credentialKey: "mcp-client/web" },
+    serverName: "web",
     toolLoading: "on-demand",
   });
 });
