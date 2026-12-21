@@ -30,13 +30,19 @@ export function endpoint(raw) {
   return u;
 }
 export const credential = (ref) => "${credential:" + ref + "}";
-export function snapshot(ctx) {
+function managerSnapshot(ctx, required) {
   const rows = ctx.configEditor
     .entries()
     .filter((e) => e.options.name === "@deepseek-ai/dsh-mcp-manager");
-  check(rows.length === 1, "未找到唯一的 DSH MCP 管理器。");
+  if (rows.length !== 1) {
+    check(!required, "未找到唯一的 DSH MCP 管理器。");
+    return null;
+  }
   const form = ctx.settings.describe().find((f) => f.ns === rows[0].options.id);
-  check(form?.value?.servers, "当前 profile 不支持编辑 MCP 配置。");
+  if (!form?.value?.servers) {
+    check(!required, "当前 profile 不支持编辑 MCP 配置。");
+    return null;
+  }
   return {
     ns: form.ns,
     revision: form.revision,
@@ -51,13 +57,16 @@ export function snapshot(ctx) {
       !own(form.base.servers, name),
   };
 }
+export const snapshot = (ctx) => managerSnapshot(ctx, true);
+export const optionalSnapshot = (ctx) => managerSnapshot(ctx, false);
 export const put = (path, value) => ({ op: "set", path, value });
 
 // The manager schema supplies eager even for absent fields. The loader row is
 // the composed raw config whose changes invalidate this settings revision.
 export async function migrateToolLoading(ctx) {
   for (let attempt = 1; ; attempt++) {
-    const f = snapshot(ctx);
+    const f = optionalSnapshot(ctx);
+    if (!f) return;
     const ops = Object.entries(f.rawServers ?? {})
       .filter(
         ([name, entry]) =>

@@ -1,8 +1,9 @@
 import { plain, own } from "./common.js";
+import { serverRow } from "./server-rows.js";
+export { serverRow };
 // The upstream Connectors service gets this ConfigEditor in its own Cordis
 // scope. All writes still go through the host's locked profile transactions.
 export const officialConnectors = "@deepseek-ai/dsh-client-ui-connectors";
-export const serverRow = "@deepseek-ai/dsh-mcp-manager/server";
 export const conflictMessage =
   "MCP 管理与官方「连接器」不能同时启用。请在「插件 → 实验性插件」关闭官方「连接器」，再启用 MCP 管理。";
 
